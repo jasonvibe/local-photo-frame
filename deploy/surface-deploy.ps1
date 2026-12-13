@@ -47,7 +47,7 @@ $source = Get-ChildItem $temp |
   Select-Object -First 1 -ExpandProperty FullName
 if (-not $source) { throw '压缩包内没有找到 app.py，请确认是完整项目包' }
 
-$preserve = @('images', 'thumbnails', 'recycle', 'settings.txt', 'display-backlight-state.json')
+$preserve = @('images', 'thumbnails', 'recycle', 'frame-data', 'settings.txt', 'display-backlight-state.json')
 $backup = Join-Path $env:TEMP ("photoframe-data-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $backup | Out-Null
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null

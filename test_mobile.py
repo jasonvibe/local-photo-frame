@@ -122,3 +122,25 @@ def test_playlist_metadata_tracks_upload_and_delete_without_decoding_originals(c
     assert client.get('/api/playlist').json == [{'name': second, 'r': 800 / 1200}]
     client.post('/api/delete', json={'filenames': [second]})
     assert client.get('/api/playlist').json == []
+
+def test_surface_qr(client, monkeypatch):
+    monkeypatch.setitem(module.app.config, 'FRAME_BIND', ('0.0.0.0', 4444))
+    class Route:
+        address = '192.168.1.30'
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def connect(self, target): pass
+        def getsockname(self): return self.address, 0
+    monkeypatch.setattr(module.socket, 'socket', lambda *args: Route())
+    def code():
+        return client.get('/api/management-qr', headers={'Host':'wrong.example'}).json['image']
+    assert code() == module.qr_image('http://192.168.1.30:4444/upload')
+    Route.address = '192.168.1.31'
+    assert code() == module.qr_image('http://192.168.1.31:4444/upload')
+    for Route.address in ('127.0.0.1','100.90.144.53','169.254.1.1','0.0.0.0'):
+        assert code() is None
+    Route.address = '192.168.1.31'
+    form = dict(nextImage='15',refreshImages='10',imageWidth='1920',imageHeight='1280',rotateImages='0')
+    for state in ('0','1'):
+        client.post('/upload', data=dict(form,qrEnabled=state))
+        assert bool(code()) == (state == '1')

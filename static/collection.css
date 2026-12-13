@@ -1,0 +1,178 @@
+#surface.artistic {display:block;background:#161616;container-type:inline-size;width:min(100vw,150dvh);height:min(100dvh,66.66667vw);position:absolute;inset:0;margin:auto}
+.artistic #today,.artistic #upcoming{display:none}
+#art{text-align:center}
+#art #window{height:100%;width:100%;background:#151515}
+#art #manage-code{position:static;background:white;color:#142828;font:inherit;letter-spacing:inherit;border-radius:0;width:auto}
+#art #manage-code img{width:9.4cqw;height:auto}
+#art .dock:has([hidden]){display:none}
+#art .events span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#art .events div{min-width:0}
+#art .events small,#art .events svg{flex-shrink:0}
+#art .events:empty{display:none}
+#art .gridMonth{grid-auto-rows:minmax(0,1fr)}
+#art.t4 .gridMonth{height:15cqw;line-height:1.1;align-items:center}
+#art.t4 .selected{background:#e42f20;color:white;border-radius:0;padding:.2cqw}
+#art.t4 .events>div{grid-template-columns:minmax(0,1fr)}
+#art.t0 .forecast .strip svg{width:2.2cqw}
+#art.t0 .dateBlock{white-space:nowrap}
+#art.t1 .filmweather span{font-size:1.55cqw}
+#art.t2 .climate{font-size:1.45cqw}
+#art.t3 .dock #manage-code{display:flex;align-items:center;flex-direction:row-reverse;gap:1cqw;background:none}
+#art.t3 .dock #manage-code img{border:.22cqw solid;border-radius:1cqw;width:10cqw}
+#art .city svg,#art .climate svg,#art .filmweather svg,#art .forecast header svg{width:3cqw;flex:none}
+#art .filmweather:empty,#art .city:empty{display:none}
+#art.t0 .forecast header b{white-space:nowrap}
+#art.t0 .forecast header{white-space:nowrap;font-size:1.48cqw}
+
+#art{height:100%;font:1.8cqw/1.38 "Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;position:relative;overflow:hidden}
+#art>*{position:absolute}
+#art figure{overflow:hidden;margin:0}
+#art .dock{right:1.8cqw;bottom:1.1cqw;font-size:1.12cqw;line-height:1.5;font-weight:600;letter-spacing:.13cqw}
+#art .dock img{display:block;width:9.2cqw}
+#art header, #art .dateBlock, #art .events, #art .events>div, #art .strip, #art .climate, #art .city, #art .swissdate{display:flex;align-items:center;justify-content:space-between}
+#art time{font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+#art .sun{color:#dd821c;width:3.2cqw}
+#art .events{left:2.7%;width:82%;bottom:5.2cqw;gap:3cqw}
+#art .events>div{flex:1;gap:.8cqw;font-size:1.95cqw;white-space:nowrap}
+#art .events svg{width:2.4cqw}
+#art .events small{margin-left:auto;font-size:1.45cqw;font-weight:500}
+#art .events span{font-weight:500}
+#art .strip div{text-align:center;font-size:1.34cqw}
+#art .strip svg{display:block;margin:.25cqw auto;width:2.5cqw}
+#art .cloud{color:#829ba2}
+/* 花砖 */
+
+#art.t0{background:#fcf4dc;color:#104e48}
+#art.t0 figure{inset:0 0 39% 0;background-position:50% 30%}
+#art .tiles{top:60%;width:100%;display:flex;background:#14504f;border-block:.2cqw solid #125653}
+#art .tiles svg{width:5.556%}
+#art.t0>section{display:flex;top:69.8%;width:100%;align-items:center;padding:0 3cqw;justify-content:space-between}
+#art .dateBlock{width:41%;text-align:left;font:1.75cqw/1.7 "Songti SC",SimSun,serif}
+#art .dateBlock strong{font:normal 12cqw/1 Georgia;color:#b84d24;letter-spacing:-.07em}
+#art .dateBlock b{font-size:2.7cqw;line-height:1.3}
+#art .forecast{width:51%;padding-left:3cqw;border-left:1px solid #11524e66}
+#art .forecast header{font-size:1.7cqw;font-weight:600}
+#art .forecast time{margin-left:auto;font:3.2cqw Georgia}
+#art .forecast b{font:3.2cqw Georgia}
+#art.t0 .strip svg{width:2.15cqw}
+#art.t0 .events{bottom:0;left:0;width:100%;padding:0 3cqw;height:7.6cqw;color:#fcf1ce;background:#104e48}
+#art.t0 .events svg, #art.t0 small{color:#ffcc80}
+#art.t0 .dock{right:2.1%;bottom:7.95cqw}
+#art.t0 .forecast{margin-right:10.5cqw;width:44%}
+#art.t0 .strip div{font-size:1.22cqw}
+/* 胶卷 */
+
+#art.t1{background:#181716;color:#f8eeda;font-family:"Courier New","Microsoft YaHei",monospace}
+#art.t1 header{width:94%;top:2.3%;left:3%;font-size:1.55cqw;letter-spacing:.12em}
+#art.t1 header b{color:#ffa343}
+#art.t1 header time{font-size:2.5cqw;font-weight:bold;position:absolute;left:44%}
+#art.t1 figure{inset:10% 5% 26%;border-radius:.7cqw;filter:sepia(.14)}
+#art.t1:before, #art.t1:after{content:"";position:absolute;top:10%;height:64%;width:2.25cqw;background:repeating-linear-gradient(#efe5ca 0 1.5cqw,transparent 1.5cqw 3.15cqw)}
+#art.t1:before{left:1.25%}
+#art.t1:after{right:1.25%}
+#art.t1>section{left:5%;width:77%;top:77%;display:flex;align-items:center;gap:3cqw;height:8cqw}
+#art .code{background:#ff9f32;color:#181716;font:bold 2.85cqw/.9 Arial;padding:1cqw 1.2cqw;text-align:left;letter-spacing:-.05em;transform:skew(-5deg)}
+#art .code span{font-size:1.12cqw}
+#art .filmday, #art .filmweather{display:flex;align-items:center;gap:1.8cqw}
+#art .filmday strong{font-size:5.8cqw;color:#ffac58;letter-spacing:-.09em}
+#art .filmday span, #art .filmweather span{width:8cqw;font-size:1.8cqw;text-align:left}
+#art .filmweather{margin-left:auto;gap:.7cqw}
+#art .filmweather b{font-size:4cqw}
+#art .filmweather span{width:10cqw}
+#art.t1 .events{left:5%;width:77%;border-top:1px dashed #cfbba978;padding-top:1.35cqw;bottom:1.7cqw}
+#art.t1 .events svg, #art.t1 small, #art.t1 .sun{color:#ffa343}
+#art.t1 .dock{right:5%;bottom:2.2cqw;color:#ffad57}
+/* 远山 */
+
+#art.t2{background:#f3f1e7;color:#223d40;font-family:"Songti SC","STSong",SimSun,serif}
+#art.t2 figure{inset:4% 2.5% 22% 37%;border-radius:32cqw 32cqw 0 0}
+#art.t2>section{width:35%;height:78%;top:0;left:0}
+#art .hills{position:absolute;bottom:0;left:0;width:100%}
+#art .year{font-size:2.1cqw;letter-spacing:.23em;margin-top:4cqw}
+#art.t2 strong{font:normal 14cqw/.98 Georgia;display:block;letter-spacing:-.06em}
+#art.t2>section b{display:block;margin:1.5cqw auto 1cqw;font-size:2.5cqw;letter-spacing:.5em;text-indent:.5em}
+#art .red{position:absolute;top:10cqw;right:4.8cqw;color:#ad422c;border:.2cqw solid;border-radius:.35cqw;font-size:1.35cqw;writing-mode:vertical-rl;line-height:1.25;padding:.4cqw .15cqw}
+#art .lunar{letter-spacing:.23em;font-size:1.8cqw}
+#art .climate{position:absolute;top:29cqw;left:3.2cqw;right:3.2cqw;font-size:1.6cqw}
+#art .climate time{font:2.15cqw Georgia}
+#art.t2 .sun, #art.t2 .events svg{color:#b3472a}
+#art.t2 .events{border-block:1px solid #2443425e;bottom:2.3cqw;height:10cqw;gap:2cqw}
+#art.t2 .events>div{display:grid;grid-template-columns:auto 1fr;text-align:left;padding-left:2.2cqw}
+#art.t2 .events>div+div{border-left:1px solid #24434242}
+#art.t2 .events svg{grid-row:span 2;width:3.2cqw;margin-right:1.2cqw}
+#art.t2 .events small{margin:0;font:1.45cqw Arial;color:#ab4c36}
+#art.t2 .dock{bottom:1.9cqw}
+/* 汽水 */
+
+#art.t3{background:#c4b8ff;color:#282142}
+#art.t3 figure{inset:12% 33% 4% 2.7%;border:.33cqw solid;border-radius:3.2cqw;box-shadow:.55cqw .55cqw #2a2347;transform:rotate(-1deg)}
+#art.t3 header{left:3%;width:63%;top:1.6%;font-size:2.15cqw;font-weight:600}
+#art.t3 header time{font:bold 4.3cqw/1 Arial}
+#art.t3 header b{font-size:3.1cqw}
+#art.t3>section{inset:0 0 0 69%}
+#art .ticket{position:absolute;top:5%;right:10%;background:#fff8e4;border:.28cqw solid;border-radius:2.1cqw;box-shadow:.45cqw .45cqw #292240;width:79%;transform:rotate(3deg);padding:0 0 1.4cqw;font-size:1.7cqw;overflow:hidden}
+#art .ticket b{display:block;background:#ff7953;font-size:2.05cqw;padding:.95cqw 0;border-bottom:.25cqw solid}
+#art .ticket strong{display:block;font:bold 13cqw/1 Arial;letter-spacing:-.09em;padding-right:.08em}
+#art .smile{position:absolute;top:28%;left:-30%;width:13cqw;transform:rotate(-12deg);z-index:1}
+#art.t3 .events{top:44%;bottom:auto;left:3%;width:88%;display:grid;gap:1.2cqw;grid-template-columns:100%}
+#art.t3 .events>div{padding:1.32cqw 1.15cqw;border:.22cqw solid;border-radius:1.3cqw;background:#d2f39e;box-shadow:.26cqw .26cqw #292240}
+#art.t3 .events>div:nth-child(2){background:#ffb8cf}
+#art.t3 .events>div:last-child{background:#ffe481}
+#art.t3 .events span{font-weight:bold;font-size:1.75cqw}
+#art.t3 .dock{right:3.3cqw;bottom:2.2cqw;display:flex;flex-direction:row-reverse;align-items:center;gap:1.2cqw;font-size:1.65cqw}
+#art.t3 .dock img{border:.24cqw solid;border-radius:1cqw;width:10.4cqw}
+#art.t3 .dock:after{content:"";width:4cqw;height:2.4cqw;border-bottom:.25cqw solid;border-left:.25cqw solid;border-radius:0 0 0 4cqw;transform:rotate(16deg)}
+/* 钟表 */
+
+#art.t4{background:#f7f7f4;color:#121517}
+#art.t4 figure{inset:0 0 22% 33%}
+#art.t4>section{left:2.3%;width:28%;top:2.7%}
+#art .clock{width:20.3cqw}
+#art .swissdate{border-top:.38cqw solid;margin:1.2cqw 0 .8cqw;text-align:right;font-size:2.2cqw;font-weight:600;line-height:1.17}
+#art .swissdate strong{font:bold 8.6cqw/1 Arial;letter-spacing:-.08em;color:#e02b1c}
+#art .gridMonth{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid #bbb;padding-top:.5cqw;line-height:2.4cqw;font-size:1.42cqw;font-weight:500}
+#art .gridMonth span:nth-child(-n+7){color:#6c7074;font-size:1.2cqw}
+#art .today{color:white;background:#e42f20}
+#art .marked{text-decoration:underline .18cqw #e42f20;text-underline-offset:.25cqw}
+#art .city{justify-content:center;font-size:1.85cqw;font-weight:bold;gap:1cqw;margin-top:1cqw}
+#art .city .sun{color:#e12b1c;width:2.6cqw}
+#art.t4 header{left:0;bottom:0;width:33%;height:22%;background:#e53222;color:white;flex-direction:column;justify-content:center;font-size:1.75cqw;font-weight:500}
+#art.t4 time{font:bold 7.3cqw/1 Arial;letter-spacing:-.065em}
+#art.t4 .events{left:35%;width:51%;gap:1cqw;bottom:2.4cqw}
+#art.t4 .events>div{display:grid;text-align:left;gap:.38cqw;border-left:1px solid #b9b9b4;padding-left:1.5cqw}
+#art.t4 .events svg{color:#dc3023;width:2.9cqw}
+#art.t4 .events small{margin:0;color:#626467}
+#art.t4 .events span{font-weight:600}
+
+#art.t3 .events{position:absolute;top:45%}
+#art.t3 .ticket{top:4%}
+#art.t3 .smile{top:26%;left:-32%}
+
+#art.t4 .clock{width:19cqw}
+#art.t4 .city{margin-top:.65cqw}
+
+#art.t0 .dateBlock strong{font-size:10.5cqw;transform:translateY(-.65cqw)}
+#art.t0 .dateBlock{width:39%}
+
+#art.t0 .forecast header{gap:.65cqw}
+#art.t0 .forecast header .sun{width:2.65cqw}
+
+#art.t1 .filmweather span{width:8cqw}
+#art.t1 .filmweather{white-space:normal}
+
+#art .dock:has(aside[hidden]){display:none}
+#art.t0 #manage-code img{width:9cqw}
+#art .events>div span{min-width:0;flex:1}
+#art .events>div small{font-size:1.38cqw}
+#art .filmday span{white-space:nowrap}
+#art.t0 .tiles svg{flex:none}
+#art .strip{justify-content:space-between}
+#art.t0 #window .photo{object-position:50% 30%}
+#art.t1 #window .photo{object-position:center}
+#art .clock{display:inline-block}
+#art.t3 .events>div span{font-size:1.68cqw}
+#art.t2 .climate b{font:inherit;margin:0;letter-spacing:normal;text-indent:0}
+#art.t2 .climate{top:29.7cqw}
+#art.t3 .events>div span{text-align:left}
+#art.t4 .events span{width:100%}
+#art .events>div{overflow:hidden}

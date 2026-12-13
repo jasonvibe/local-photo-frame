@@ -1,0 +1,34 @@
+<style>
+#design .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:14px 0}
+#design label{display:grid;gap:6px;font-size:14px}
+#design .flags label{display:flex;align-items:center}
+#design input,#design select,#snap,#copy-url,#design button{min-width:0;max-width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid #c4d5cc}
+#design input[type=checkbox]{accent-color:#126b54;width:20px;height:20px}
+#design fieldset{margin:12px 0;display:grid;grid-template-columns:1fr 1fr;gap:10px;border:1px solid #ceded4;border-radius:14px;min-width:0}
+#design fieldset input[type=date],#design fieldset input[type=text]{grid-column:1/-1;width:100%}
+#design fieldset label{display:flex;align-items:center}
+#design .save{background:#126b54;color:white;width:100%;margin-top:14px}
+#file-list{max-height:170px;overflow:auto}#file-list .file-chip{cursor:pointer}
+</style>
+<details class="card" id="design">
+<summary>主题与台历　<span id="sync" class="muted">读取中…</span></summary>
+<form id="appearance">
+<div class="choices">
+<label>显示模式<select name="mode"><option value="mixed">相册台历</option><option value="photo">纯相册</option><option value="calendar">纯台历</option></select></label>
+<label>相册台历主题<select name="theme"><option value="G">青山 · 金绿双卡</option><option value="A">晴海 · 沉浸</option><option value="B">松纸 · 纸历</option><option value="C">月夜 · 月历</option><option value="D">晚风 · 底栏</option><option value="E">晨光 · 双页</option><option value="F">苔绿 · 月历</option><option value="I">岭南花砖</option><option value="J">光影胶卷</option><option value="K">远山晴岚</option><option value="L">橘子汽水</option><option value="M">瑞士红钟</option></select></label>
+<label>照片组合<select name="layout"><option value="auto">智能拼图</option><option value="single">单张</option><option value="portrait">3:4 单张窗口</option></select></label>
+<label>照片填充<select name="fit"><option value="cover">填满并裁边</option><option value="contain">完整显示</option></select></label>
+<label>天气城市<select name="city"></select></label></div>
+<div class="choices flags">
+{% for key,label in [('weather','天气'),('lunar','农历生肖'),('almanac','黄历宜忌'),('festival','节日节气'),('birthday','生日'),('event','事件提醒')] %}
+<label><input type="checkbox" name="{{key}}">{{label}}</label>
+{% endfor %}
+</div>
+<h3>家人生日与提醒</h3>
+<p class="muted">选择公历原始日期。生日每年重复，勾选农历后按对应农历日期重复，闰月按同名普通月，缺日取月末。天气来自 <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>。</p>
+<div id="reminders"></div>
+<button type="button" id="new-entry">＋ 添加生日或提醒</button>
+<button class="save" disabled>保存并应用到屏幕</button>
+<p role="status" id="applied"></p>
+</form></details>
+<script defer src="/static/controls.js"></script>

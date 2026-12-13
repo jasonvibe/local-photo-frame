@@ -33,3 +33,5 @@ htmlcov/
 # Deployment build artifacts
 deploy/*.zip
 deploy/surface-paste-bootstrap.ps1
+
+/frame-data/

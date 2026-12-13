@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const html=fs.readFileSync(__dirname+'/templates/gallery.html','utf8');
-const script=html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/settings\(\);refresh\(\);refreshTimer=setInterval\(refresh,\d+\);setInterval\(settings,30000\);/,'');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/settings\(\);refresh\(\);refreshTimer=setInterval\(refresh,\d+\);setInterval\(settings,3000\);/,'');
 function setup(){
  let names=['A.jpg','B.jpg'],pending=[];
  const frame={children:[],replaceChildren(...nodes){this.children=nodes},querySelectorAll(){return[]},animate(){return{cancel(){},finished:Promise.resolve()}},cloneNode(){return{style:{},remove(){}}}};

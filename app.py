@@ -1,3 +1,8 @@
+import base64
+import io
+import ipaddress
+import socket
+import qrcode
 import hashlib
 from functools import lru_cache
 import os
@@ -9,7 +14,10 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 from display_control import DisplayControl
 
+from calendar_service import api
+
 app = Flask(__name__)
+app.register_blueprint(api)
 display_control = DisplayControl()
 BASE = Path(__file__).resolve().parent
 IMAGE_DIRECTORY = str(BASE / 'images')
@@ -25,7 +33,7 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 def read_settings():
-    settings = dict(nextImage=15, refreshImages=10, imageWidth=1920, imageHeight=1280, rotateImages=0)
+    settings = dict(nextImage=15, refreshImages=10, imageWidth=1920, imageHeight=1280, rotateImages=0, qrEnabled=1)
     if os.path.exists(SETTINGS_FILE):
         for line in Path(SETTINGS_FILE).read_text(encoding='utf-8-sig').splitlines():
             key, _, value = line.partition('=')
@@ -36,9 +44,9 @@ def read_settings():
                     pass
     return settings
 
-def write_settings(next_image, refresh_images, image_width, image_height, rotate_images):
-    values = (next_image, refresh_images, image_width, image_height, rotate_images)
-    keys = ('nextImage', 'refreshImages', 'imageWidth', 'imageHeight', 'rotateImages')
+def write_settings(next_image, refresh_images, image_width, image_height, rotate_images, qr_enabled):
+    values = (next_image, refresh_images, image_width, image_height, rotate_images, qr_enabled)
+    keys = ('nextImage', 'refreshImages', 'imageWidth', 'imageHeight', 'rotateImages', 'qrEnabled')
     temporary = SETTINGS_FILE + '.pending'
     Path(temporary).write_text(''.join(f'{k}={v}\n' for k, v in zip(keys, values)), encoding='utf-8')
     os.replace(temporary, SETTINGS_FILE)
@@ -141,10 +149,13 @@ def upload_image():
         return redirect(url_for('upload_image', uploaded=len(uploaded), failed=len(errors)))
     try:
         values = [int(request.form[k]) for k in ('nextImage', 'refreshImages', 'imageWidth', 'imageHeight', 'rotateImages')]
-        limits = ((3, 3600), (5, 3600), (320, 8192), (320, 8192))
+        limits = ((3, 300), (5, 3600), (320, 8192), (320, 8192))
         if any(not low <= value <= high for value, (low, high) in zip(values[:4], limits)) or values[4] not in (0, 90, 180, 270):
             raise ValueError()
-        write_settings(*values)
+        qr_enabled = int(request.form.get('qrEnabled', settings['qrEnabled']))
+        if qr_enabled not in (0, 1):
+            raise ValueError()
+        write_settings(*values, qr_enabled)
     except (KeyError, ValueError, TypeError):
         return jsonify(message='设置未保存，请检查数字范围'), 400
     if wants_json():
@@ -221,6 +232,42 @@ def playback_playlist():
 @app.route('/images')
 def get_images():
     return jsonify(image_names())
+
+LAN_NETWORKS = tuple(map(ipaddress.ip_network, ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12')))
+
+
+def management_url():
+    host, port = app.config.get('FRAME_BIND', ('127.0.0.1', 4444))
+    if app.config.get('LAN_PORT'):
+        host,port = '0.0.0.0',app.config['LAN_PORT']
+    try:
+        if host == '0.0.0.0':
+            # Ask the OS which local interface owns the default route. No packet is sent.
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.connect(('192.0.2.1', 9))
+                host = sock.getsockname()[0]
+        address = ipaddress.IPv4Address(host)
+    except (OSError, ValueError):
+        return None
+    if any(address in network for network in LAN_NETWORKS):
+        return f'http://{address}:{port}{url_for("upload_image")}'
+    return None
+
+
+@lru_cache(maxsize=4)
+def qr_image(url):
+    buffer = io.BytesIO()
+    qrcode.make(url, box_size=6, border=4).save(buffer, format='PNG')
+    return base64.b64encode(buffer.getvalue()).decode('ascii')
+
+
+@app.get('/api/management-qr')
+def management_qr():
+    url = management_url() if read_settings()['qrEnabled'] == 1 else None
+    response = jsonify(image=qr_image(url) if url else None)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
 
 @app.route('/settings')
 def get_settings():
