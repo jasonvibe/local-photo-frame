@@ -46,7 +46,7 @@ def test_original_thumbnail_and_recycle(client):
 
 def test_bad_and_partial_upload(client):
     assert upload(client, b'not an image').status_code == 400
-    assert upload(client, jpeg(), 'x.heic').status_code == 400
+    assert upload(client, jpeg(), 'x.bmp').status_code == 400
     assert client.get('/images').json == []
     assert list(Path(module.IMAGE_DIRECTORY).iterdir()) == []
     result=client.post('/upload', data={'file':[(io.BytesIO(jpeg()),'good.jpg'),(io.BytesIO(b'bad'),'bad.png')],'original':'1'}, headers={'Accept':'application/json'})
