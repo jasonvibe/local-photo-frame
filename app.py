@@ -16,7 +16,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 
 from calendar_service import api
-from display_control import DisplayControl
+from display_control import DisplayControl, DisplayScheduler
 import library_index
 from library_index import (
     DEFAULT_SAMPLE_SIZE,
@@ -77,6 +77,13 @@ def _library_data_dir():
     return BASE / 'frame-data'
 
 
+display_scheduler = DisplayScheduler(
+    display_getter=lambda: display_control,
+    data_dir_getter=_library_data_dir,
+)
+display_control.set_on_local_wake(lambda: display_scheduler.record_manual_state(False))
+
+
 library = PhotoLibrary(
     root_getter=lambda: IMAGE_DIRECTORY,
     data_dir_getter=_library_data_dir,
@@ -126,19 +133,65 @@ def wants_json():
 @app.route('/api/display', methods=['GET', 'POST'])
 def display_power():
     if request.method == 'GET':
-        return jsonify(display_control.status())
+        status = dict(display_control.status())
+        status['schedule'] = display_scheduler.status()
+        response = jsonify(status)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or type(data.get('off')) is not bool:
         return jsonify(message='请指定息屏开关状态'), 400
     try:
-        status = display_control.set_off(data['off'])
+        status = dict(display_control.set_off(data['off']))
     except OSError:
         return jsonify(message='屏幕控制失败，请稍后重试或触碰 相框设备 唤醒屏幕'), 503
     status['confirmed'] = status['off'] is data['off']
-    status['message'] = (
-        '已进入兼容息屏（黑屏、最低背光，保持联网）' if data['off'] else '已恢复照片和自动亮度'
-    ) if status['confirmed'] else '指令已发送，等待系统确认屏幕状态'
-    return jsonify(status)
+    if status['confirmed']:
+        schedule = display_scheduler.record_manual_state(data['off'])
+    else:
+        schedule = display_scheduler.status()
+    status['schedule'] = schedule
+    if not status['confirmed']:
+        status['message'] = '指令已发送，等待系统确认屏幕状态'
+    elif schedule.get('override') == 'manual_on':
+        status['message'] = '已手动亮屏，本次息屏时段内保持显示'
+    elif schedule.get('override') == 'manual_off':
+        status['message'] = '已手动进入兼容息屏，本次亮屏时段内保持息屏'
+    else:
+        status['message'] = (
+            '已进入兼容息屏（黑屏、最低背光，保持联网）' if data['off'] else '已恢复照片和自动亮度'
+        )
+    response = jsonify(status)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.route('/api/display/schedule', methods=['GET', 'POST'])
+def display_schedule_api():
+    if request.method == 'GET':
+        response = jsonify(display_scheduler.status())
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    data = request.get_json(silent=True)
+    try:
+        schedule, disp_status, applied = display_scheduler.update_schedule(data)
+    except ValueError as err:
+        return jsonify(message=str(err)), 400
+    if not schedule['enabled']:
+        message = '已关闭定时显示，屏幕状态保持不变'
+    else:
+        end_label = f"次日 {schedule['end']}" if schedule['cross_midnight'] else schedule['end']
+        window_text = f"{schedule['start']}–{end_label}"
+        if not disp_status or not disp_status.get('available'):
+            message = f'已保存显示时间（{window_text}），当前设备暂不支持屏幕控制'
+        elif applied:
+            action_text = '已保持亮屏显示' if schedule['in_window'] else '已进入兼容息屏'
+            message = f'已保存显示时间（{window_text}），当前{action_text}'
+        else:
+            message = f'已保存显示时间（{window_text}），将在后台重试应用'
+    response = jsonify(schedule=schedule, display=disp_status, applied=applied, message=message)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 def _prune_heic_cache(cache_dir: Path, max_files: int = 500):
@@ -520,4 +573,5 @@ if __name__ == '__main__':
     from waitress import serve
 
     library.start_periodic_scanner()
+    display_scheduler.start()
     serve(app, host='127.0.0.1', port=4444, threads=8)

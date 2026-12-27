@@ -21,6 +21,8 @@ def main():
     app.config['LAN_PORT'] = args.lan_port
     app.config['FRAME_BIND'] = (args.host, args.port)
     frame_app.library.start_periodic_scanner()
+    if not app.config.get('LAN_PORT'):
+        frame_app.display_scheduler.start()
     print(f'Photo frame: http://localhost:{args.port}/', flush=True)
     print(f'Management: http://localhost:{args.port}/upload', flush=True)
     print(f'Photo dir: {frame_app.IMAGE_DIRECTORY}', flush=True)

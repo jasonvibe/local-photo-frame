@@ -6,13 +6,60 @@ that the physical LCD is powered off. No SC_MONITORPOWER command is issued.
 import ctypes
 import json
 import os
+import re
 import subprocess
 import threading
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
+DEFAULT_DISPLAY_SCHEDULE = {'enabled': False, 'start': '08:00', 'end': '22:00'}
+_HHMM_RE = re.compile(r'^([01]\d|2[0-3]):([0-5]\d)$')
+
+
+def parse_hhmm(value: str) -> int:
+    if not isinstance(value, str):
+        raise ValueError('时间格式应为 HH:MM')
+    match = _HHMM_RE.match(value.strip())
+    if not match:
+        raise ValueError('时间格式应为 HH:MM（00:00–23:59）')
+    return int(match.group(1)) * 60 + int(match.group(2))
+
+
+def validate_schedule(data) -> dict:
+    if not isinstance(data, dict):
+        raise ValueError('请提供有效的屏幕显示时间设置')
+    enabled = data.get('enabled')
+    if type(enabled) is not bool:
+        raise ValueError('请指定是否启用屏幕显示时间')
+    start_raw = data.get('start')
+    end_raw = data.get('end')
+    start_min = parse_hhmm(start_raw)
+    end_min = parse_hhmm(end_raw)
+    if start_min == end_min:
+        raise ValueError('开始时间与结束时间不能相同')
+    return {
+        'enabled': enabled,
+        'start': start_raw.strip(),
+        'end': end_raw.strip(),
+    }
+
+
+def is_in_display_window(start: str, end: str, now: datetime) -> bool:
+    start_min = parse_hhmm(start)
+    end_min = parse_hhmm(end)
+    now_min = now.hour * 60 + now.minute
+    if start_min < end_min:
+        return start_min <= now_min < end_min
+    return now_min >= start_min or now_min < end_min
+
+
+def next_schedule_transition(start: str, end: str, now: datetime) -> tuple[str, str]:
+    if is_in_display_window(start, end, now):
+        return end, 'off'
+    return start, 'on'
 
 
 class DisplayControl:
@@ -25,11 +72,15 @@ class DisplayControl:
         self._hwnd = None
         self._command_error = None
         self._brightness = None
+        self._on_local_wake = None
         if os.name == 'nt':
             threading.Thread(target=self._listen, name='display-blackout', daemon=True).start()
         else:
             self._error = '此设备不支持 Windows 屏幕控制'
             self._ready.set()
+
+    def set_on_local_wake(self, callback):
+        self._on_local_wake = callback
 
     def status(self):
         self._ready.wait(2)
@@ -154,7 +205,11 @@ class DisplayControl:
                     for request in (0, 1, 3):
                         if request not in active:
                             if not kernel.PowerSetRequest(power_handle, request):
-                                raise ctypes.WinError(ctypes.get_last_error())
+                                err = ctypes.get_last_error()
+                                # Session 0 (S4U) does not support PowerRequestDisplayRequired (0).
+                                if request == 0 and err == 50:
+                                    continue
+                                raise ctypes.WinError(err)
                             active.add(request)
                     if not user.SetWindowPos(self._hwnd, ctypes.c_void_p(-1),
                                              user.GetSystemMetrics(76), user.GetSystemMetrics(77),
@@ -186,9 +241,14 @@ class DisplayControl:
             if message == 0x8001:
                 apply(bool(wparam))
                 return 0
-            if message in (0x201, 0x204, 0x100, 0x10):  # click, key, or close wakes
+            if message in (0x201, 0x204, 0x100, 0x10, 0x246):  # click, key, close, or touch wakes
                 if self._off:
                     apply(False)
+                    if not self._off and self._on_local_wake:
+                        try:
+                            self._on_local_wake()
+                        except Exception:
+                            pass
                 return 0
             if message == 0x20 and self._off:
                 user.SetCursor(None)
@@ -221,3 +281,194 @@ class DisplayControl:
             kernel.CloseHandle(power_handle)
             self._hwnd = None
             self._ready.set()
+
+
+class DisplayScheduler:
+    """Automatic screen-on/off schedule with single-window manual override."""
+
+    def __init__(self, display_getter, data_dir_getter, now_getter=datetime.now, poll_interval=15.0):
+        self._display_getter = display_getter
+        self._data_dir_getter = data_dir_getter
+        self._now_getter = now_getter
+        self._poll_interval = float(poll_interval)
+        self._lock = threading.Lock()
+        self._wakeup = threading.Event()
+        self._stop_event = threading.Event()
+        self._thread = None
+        self._override_window = None
+        self._override_mode = None
+        self._last_window = None
+        self._last_enforced_off = None
+        self._action_seq = 0
+
+    def _schedule_path(self) -> Path:
+        return Path(self._data_dir_getter()) / 'display-schedule.json'
+
+    def _read_config_unlocked(self) -> dict:
+        path = self._schedule_path()
+        try:
+            raw = json.loads(path.read_text(encoding='utf-8-sig'))
+            return validate_schedule(raw)
+        except (OSError, ValueError, TypeError):
+            return dict(DEFAULT_DISPLAY_SCHEDULE)
+
+    def _write_config_unlocked(self, cfg: dict):
+        path = self._schedule_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.parent / f'.{path.name}.{uuid.uuid4().hex}.tmp'
+        try:
+            tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def _clear_override_unlocked(self):
+        self._override_window = None
+        self._override_mode = None
+
+    def _status_unlocked(self, cfg: dict, now: datetime) -> dict:
+        in_window = is_in_display_window(cfg['start'], cfg['end'], now)
+        next_change, next_action = next_schedule_transition(cfg['start'], cfg['end'], now)
+        cross_midnight = parse_hhmm(cfg['start']) > parse_hhmm(cfg['end'])
+        override = (
+            self._override_mode
+            if cfg['enabled'] and self._override_window == in_window
+            else None
+        )
+        return {
+            'enabled': cfg['enabled'],
+            'start': cfg['start'],
+            'end': cfg['end'],
+            'in_window': in_window,
+            'override': override,
+            'next_change': next_change,
+            'next_action': next_action,
+            'cross_midnight': cross_midnight,
+        }
+
+    def status(self) -> dict:
+        with self._lock:
+            cfg = self._read_config_unlocked()
+            now = self._now_getter()
+            return self._status_unlocked(cfg, now)
+
+    def record_manual_state(self, off: bool) -> dict:
+        off_bool = bool(off)
+        with self._lock:
+            cfg = self._read_config_unlocked()
+            now = self._now_getter()
+            in_window = is_in_display_window(cfg['start'], cfg['end'], now)
+            desired_off = not in_window
+            self._action_seq += 1
+            self._last_enforced_off = off_bool
+            self._last_window = in_window
+            if cfg['enabled'] and off_bool != desired_off:
+                self._override_window = in_window
+                self._override_mode = 'manual_off' if off_bool else 'manual_on'
+            else:
+                self._clear_override_unlocked()
+            return self._status_unlocked(cfg, now)
+
+    def update_schedule(self, data) -> tuple[dict, dict | None, bool]:
+        cfg = validate_schedule(data)
+        with self._lock:
+            self._write_config_unlocked(cfg)
+            self._clear_override_unlocked()
+            self._last_window = None
+            self._last_enforced_off = None
+            self._action_seq += 1
+            now = self._now_getter()
+            sched_status = self._status_unlocked(cfg, now)
+        self._wakeup.set()
+        if not cfg['enabled']:
+            return sched_status, None, True
+        display_status = self.tick(force=True)
+        desired_off = not sched_status['in_window']
+        applied = bool(
+            display_status
+            and display_status.get('available')
+            and bool(display_status.get('off')) == desired_off
+        )
+        return self.status(), display_status, applied
+
+    def tick(self, force: bool = False) -> dict | None:
+        display = self._display_getter()
+        if display is None:
+            return None
+        try:
+            current_status = display.status()
+        except Exception:
+            return None
+        if not current_status or not current_status.get('available'):
+            return current_status
+
+        with self._lock:
+            cfg = self._read_config_unlocked()
+            now = self._now_getter()
+            in_window = is_in_display_window(cfg['start'], cfg['end'], now)
+            desired_off = not in_window
+            current_off = bool(current_status.get('off'))
+
+            if not cfg['enabled']:
+                self._clear_override_unlocked()
+                self._last_window = in_window
+                self._last_enforced_off = current_off
+                return current_status
+
+            if force:
+                self._clear_override_unlocked()
+            elif self._override_window is not None and self._override_window != in_window:
+                self._clear_override_unlocked()
+            elif (
+                self._override_window is None
+                and self._last_window == in_window
+                and self._last_enforced_off is not None
+                and current_off != self._last_enforced_off
+                and current_off != desired_off
+            ):
+                self._override_window = in_window
+                self._override_mode = 'manual_off' if current_off else 'manual_on'
+
+            self._last_window = in_window
+
+            if self._override_window == in_window or current_off == desired_off:
+                self._last_enforced_off = current_off
+                return current_status
+
+            seq = self._action_seq
+
+        try:
+            new_status = display.set_off(desired_off)
+        except OSError:
+            return current_status
+
+        with self._lock:
+            if self._action_seq == seq:
+                self._last_enforced_off = bool((new_status or {}).get('off', desired_off))
+        return new_status
+
+    def _run_loop(self):
+        while not self._stop_event.is_set():
+            try:
+                self.tick()
+            except Exception:
+                pass
+            self._wakeup.wait(self._poll_interval)
+            self._wakeup.clear()
+
+    def start(self):
+        with self._lock:
+            if self._thread and self._thread.is_alive():
+                return
+            self._stop_event.clear()
+            self._wakeup.clear()
+            self._thread = threading.Thread(target=self._run_loop, name='display-schedule', daemon=True)
+            self._thread.start()
+
+    def stop(self, timeout=2.0):
+        self._stop_event.set()
+        self._wakeup.set()
+        with self._lock:
+            thread = self._thread
+        if thread and thread.is_alive():
+            thread.join(timeout=timeout)

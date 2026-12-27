@@ -17,7 +17,7 @@ function shuffled(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.rando
 function show(){const frame=document.getElementById('frame'),group=slides[index];if(!group){frame.replaceChildren();return;}const fragment=document.createDocumentFragment();for(const item of group){const tile=document.createElement('section');tile.className='tile';tile.style.flex=String(item.r);const url='/image/'+encodePath(item.name)+'?display=1';const photo=new Image();photo.className='photo';photo.onerror=()=>forgetPhoto(item.name);photo.src=url;photo.alt='';tile.append(photo);fragment.append(tile);}frame.replaceChildren(fragment);}
 function rebuild(immediate=false){const current=(slides[index]||[]).filter(x=>currentNames.has(x.name)&&meta.has(x.name));const keep=new Set(current.map(x=>x.name));const rest=Array.from(meta.values()).filter(x=>currentNames.has(x.name)&&!keep.has(x.name));slides=shuffled(plan(shuffled(rest),pictureAspect()));if(current.length)slides.unshift(current);index=0;if(immediate||!document.getElementById('frame').children.length)show(true);}
 function forgetPhoto(name){if(!meta.has(name))return;meta.delete(name);retryAfter.set(name,Date.now()+30000);rebuild(true);refresh();}
-function restart(){clearInterval(timer);timer=setInterval(async()=>{if(advancing||paused)return;advancing=true;try{if(sampledMode&&slides.length&&index+1>=slides.length){await refresh(true);}else{await refresh();if(slides.length){if(index+1>=slides.length){regroup();index=0;}else index++;show();}}}finally{advancing=false;}},seconds*1000);}
+function restart(){clearInterval(timer);timer=setInterval(async()=>{if(advancing||paused||window.__blackout)return;advancing=true;try{if(sampledMode&&slides.length&&index+1>=slides.length){await refresh(true);}else{await refresh();if(slides.length){if(index+1>=slides.length){regroup();index=0;}else index++;show();}}}finally{advancing=false;}},seconds*1000);}
 function refresh(forceBatch=false){if(refreshTask)return refreshTask;refreshTask=syncPlaylist(forceBatch).finally(()=>{refreshTask=null;});return refreshTask;}
 async function checkSampledVersion(){if(Date.now()-lastMetaCheck<6000)return false;lastMetaCheck=Date.now();try{const r=await fetch('/api/folders',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!r.ok)return false;const info=await r.json();if(!info.online||info.enabled_total===0)return true;return Boolean(info.version&&info.version!==libVersion);}catch{return false;}}
 async function syncPlaylist(forceBatch=false){try{if(sampledMode&&!forceBatch&&slides.length){const dirty=await checkSampledVersion();if(!dirty)return;forceBatch=true;}const response=await fetch('/api/playlist',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!response.ok)return;const items=await response.json();if(!Array.isArray(items)||items.some(x=>typeof x.name!=='string'||!Number.isFinite(x.r)||x.r<=0))return;const isSampled=response.headers?.get?.('X-Library-Sampled')==='1';const nextVer=response.headers?.get?.('X-Library-Version')||'';sampledMode=isSampled;if(nextVer)libVersion=nextVer;if(isSampled){meta.clear();retryAfter.clear();currentNames=new Set(items.map(x=>x.name));for(const item of items)meta.set(item.name,item);key=nextVer+':'+items.length;slides=shuffled(plan(shuffled(Array.from(meta.values())),pictureAspect()));index=0;show(!document.getElementById('frame').children.length);window.onPlaylist?.();return;}const names=items.map(x=>x.name),nextKey=JSON.stringify(items.slice().sort((a,b)=>a.name.localeCompare(b.name)));const changed=nextKey!==key;let deleted=false;currentNames=new Set(names);for(const n of meta.keys())if(!currentNames.has(n)){meta.delete(n);deleted=true;}for(const n of retryAfter.keys())if(!currentNames.has(n))retryAfter.delete(n);let added=false;for(const item of items){if((retryAfter.get(item.name)||0)>Date.now())continue;if(!meta.has(item.name)){added=true;retryAfter.delete(item.name);}meta.set(item.name,item);}key=nextKey;if(changed||added){rebuild(deleted||!items.length);window.onPlaylist?.();}}catch(e){console.error(e);}}
@@ -71,4 +71,67 @@ async function updateBadge(){
   finally { setTimeout(updateBadge, 4000); }
 }
 updateBadge();
+</script>
+<style>
+#blackout-screen{position:fixed;inset:0;z-index:99999;background:#000;cursor:none;touch-action:none}
+</style>
+<div id="blackout-screen" hidden></div>
+<script>
+(()=>{
+  if(!['127.0.0.1','localhost','[::1]'].includes(location.hostname))return;
+  const overlay=document.getElementById('blackout-screen');
+  let waking=false,wakeLock=null;
+  window.__blackout=false;
+  async function acquireWakeLock(){
+    if(wakeLock||!navigator.wakeLock?.request||!window.__blackout)return;
+    try{
+      const sentinel=await navigator.wakeLock.request('screen');
+      if(!window.__blackout){sentinel.release().catch(()=>{});return;}
+      wakeLock=sentinel;
+      sentinel.addEventListener('release',()=>{if(wakeLock===sentinel)wakeLock=null;});
+    }catch{}
+  }
+  function releaseWakeLock(){
+    if(!wakeLock)return;
+    const s=wakeLock;wakeLock=null;
+    s.release().catch(()=>{});
+  }
+  function setBlackout(off){
+    window.__blackout=!!off;
+    overlay.hidden=!off;
+    if(window.__blackout)acquireWakeLock();
+    else releaseWakeLock();
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&window.__blackout)acquireWakeLock();
+  });
+  async function syncDisplay(){
+    if(waking)return;
+    try{
+      const r=await fetch('/api/display',{cache:'no-store',signal:AbortSignal.timeout(4000)});
+      if(!r.ok)return;
+      const d=await r.json();
+      if(typeof d.off==='boolean')setBlackout(d.off);
+    }catch{}
+  }
+  async function wake(){
+    if(!window.__blackout||waking)return;
+    waking=true;
+    try{
+      const r=await fetch('/api/display',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({off:false}),signal:AbortSignal.timeout(6000)});
+      if(r.ok){
+        const d=await r.json();
+        if(d.off===false)setBlackout(false);
+      }
+    }catch{}finally{
+      waking=false;
+      syncDisplay();
+    }
+  }
+  overlay.addEventListener('pointerdown',wake);
+  overlay.addEventListener('mousedown',wake);
+  window.addEventListener('keydown',()=>{if(window.__blackout)wake();});
+  syncDisplay();
+  setInterval(syncDisplay,2000);
+})();
 </script><script src="/static/collection.js?v=1"></script><script src="/static/frame.js?v=2"></script></body></html>
