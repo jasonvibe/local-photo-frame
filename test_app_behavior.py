@@ -348,27 +348,30 @@ def test_concurrent_media_requests_same_and_distinct_images(env):
 
 
 def test_display_cache_prunes_oldest_files_beyond_threshold(env):
+    import media_service
+
     client, photos, _, thumbs, _ = env
     disp_dir = thumbs / 'display'
     disp_dir.mkdir(parents=True, exist_ok=True)
     base_ts = 1_700_000_000
 
-    # Pre-seed 350 dummy cache entries (display max_files=250, trigger threshold > 350)
-    for i in range(350):
+    # Pre-seed 600 dummy cache entries (display max_files=500, prune_slack=100 -> trigger threshold > 600)
+    for i in range(600):
         p = disp_dir / f'seed_{i:03d}.jpg'
         p.write_bytes(b'x')
         os.utime(p, (base_ts + i, base_ts + i))
 
-    # 1st new display render produces 351st entry (> 350) -> prunes oldest down to 250
+    # 1st new display render produces 601st entry (> 600) -> async background prune down to 500
     (photos / 'trigger.jpg').write_bytes(_make_jpg(size=(2400, 1200)))
     resp = client.get('/image/trigger.jpg?display=1')
     assert resp.status_code == 200
+    media_service.wait_for_prune()
 
     remaining = {p.name for p in disp_dir.glob('*.jpg')}
-    assert len(remaining) == 250
+    assert len(remaining) == 500
     assert 'seed_000.jpg' not in remaining
     assert 'seed_100.jpg' not in remaining
-    assert 'seed_349.jpg' in remaining
+    assert 'seed_599.jpg' in remaining
 
 
 def test_image_ratio_compat_helper(tmp_path):

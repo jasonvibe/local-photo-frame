@@ -1,36 +1,173 @@
-const {test}=require('node:test');
-const assert=require('node:assert/strict');
-const vm=require('node:vm');
-const fs=require('node:fs');
-const html=fs.readFileSync(__dirname+'/templates/gallery.html','utf8');
-const script=html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/settings\(\);refresh\(\);refreshTimer=setInterval\(refresh,\d+\);setInterval\(settings,3000\);/,'');
-function setup(){
- let names=['A.jpg','B.jpg'],pending=[];
- const frame={children:[],replaceChildren(...nodes){this.children=nodes},querySelectorAll(){return[]},animate(){return{cancel(){},finished:Promise.resolve()}},cloneNode(){return{style:{},remove(){}}}};
- const element=()=>({style:{},append(){},remove(){}});
- const context=vm.createContext({console,Map,Set,Promise,JSON,Math,innerWidth:1920,innerHeight:1280,AbortSignal,
-  document:{getElementById:id=>id==='frame'?frame:null,createDocumentFragment:element,createElement:element,body:{append(){}}},
-  window:{addEventListener(){}},setInterval(){return 1},clearInterval(){},setTimeout,clearTimeout,
-  fetch:async(url)=>({ok:true,json:async()=>url==='/api/playlist'?names.map(name=>({name,r:.67})):names.slice()}),
-  Image:class{set src(url){if(url.includes('slow'))pending.push(()=>{this.naturalWidth=800;this.naturalHeight=1200;this.onload?.()});else {this.naturalWidth=800;this.naturalHeight=1200;queueMicrotask(()=>this.onload?.())}}decode(){return Promise.resolve()}}
- });
- vm.runInContext(script,context);
- vm.runInContext(`meta.set('A.jpg',{name:'A.jpg',r:.67});meta.set('B.jpg',{name:'B.jpg',r:.67});slides=[[meta.get('A.jpg'),meta.get('B.jpg')]];key=JSON.stringify(['A.jpg','B.jpg']);`,context);
- return{run:s=>vm.runInContext(s,context),names:n=>{names=n},finish:()=>pending.splice(0).forEach(f=>f()),frame};
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const PhotoStage = require('./static/stage.js');
+
+function createMockDOM(width = 1920, height = 1280) {
+  function makeLayer(id) {
+    return {
+      id,
+      children: [],
+      style: {},
+      classList: {
+        set: new Set(),
+        add(...cls) { cls.forEach((c) => this.set.add(c)); },
+        remove(...cls) { cls.forEach((c) => this.set.delete(c)); },
+        toggle(c, force) {
+          const on = force === undefined ? !this.set.has(c) : Boolean(force);
+          if (on) this.set.add(c);
+          else this.set.delete(c);
+        },
+        contains(c) { return this.set.has(c); },
+      },
+      setAttribute() {},
+      replaceChildren(...nodes) {
+        this.children = [];
+        for (const n of nodes) {
+          if (n && Array.isArray(n._children)) this.children.push(...n._children);
+          else this.children.push(n);
+        }
+      },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+      animate() { return { cancel() {}, finished: Promise.resolve() }; },
+    };
+  }
+
+  const stageA = makeLayer('stage-a');
+  const stageB = makeLayer('stage-b');
+  const winEl = { clientWidth: width, clientHeight: height };
+  const skeleton = { hidden: true };
+
+  const makeEl = (tag) => ({
+    tag,
+    style: {},
+    _children: [],
+    classList: {
+      set: new Set(),
+      add(...cls) { cls.forEach((c) => this.set.add(c)); },
+      contains(c) { return this.set.has(c); },
+    },
+    setAttribute() {},
+    removeAttribute() {},
+    append(...nodes) { this._children.push(...nodes); },
+  });
+
+  const document = {
+    hidden: false,
+    getElementById(id) {
+      if (id === 'stage-a') return stageA;
+      if (id === 'stage-b') return stageB;
+      if (id === 'window') return winEl;
+      if (id === 'stage-skeleton') return skeleton;
+      return null;
+    },
+    createDocumentFragment: () => makeEl('#fragment'),
+    createElement: (tag) => makeEl(tag),
+  };
+
+  const window = { innerWidth: width, innerHeight: height, __blackout: false };
+  return { document, window, stageA, stageB };
 }
-const settle=async()=>{for(let i=0;i<25;i++)await Promise.resolve()};
-test('deletion is applied while a new image is still loading; stale load cannot resurrect it',async()=>{
- const c=setup();c.names(['A.jpg','B.jpg','slow.jpg']);c.run('refresh()');await settle();
- c.names(['B.jpg']);c.run('refresh()');await settle();
- assert.equal(c.run("meta.has('A.jpg')"),false,'deleted photo remains in metadata while loader is busy');
- assert.equal(c.run("slides.flat().some(x=>x.name==='A.jpg')"),false,'deleted photo remains in playback queue');
- c.finish();await settle();assert.equal(c.run("meta.has('slow.jpg')"),false,'stale load resurrected a deleted photo');
+
+const settle = async () => {
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+};
+
+test('deletion is applied while a new image is still loading; stale load cannot resurrect it', async () => {
+  const dom = createMockDOM();
+  const pending = [];
+  class MockImage {
+    set src(url) {
+      if (url.includes('slow')) {
+        pending.push(() => {
+          this.naturalWidth = 800;
+          this.naturalHeight = 1200;
+          this.onload?.();
+        });
+      } else {
+        this.naturalWidth = 800;
+        this.naturalHeight = 1200;
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    decode() { return Promise.resolve(); }
+  }
+
+  const ctrl = PhotoStage.createController({
+    document: dom.document,
+    window: dom.window,
+    Image: MockImage,
+  });
+
+  ctrl.applyPlaylist([
+    { name: 'A.jpg', r: 0.67 },
+    { name: 'B.jpg', r: 0.67 },
+    { name: 'slow.jpg', r: 0.67 },
+  ]);
+  await settle();
+
+  ctrl.applyPlaylist([{ name: 'B.jpg', r: 0.67 }]);
+  await settle();
+
+  assert.equal(ctrl.getMeta().has('A.jpg'), false, 'deleted photo remains in metadata while loader is busy');
+  assert.equal(ctrl.getSlides().flat().some((x) => x.name === 'A.jpg'), false, 'deleted photo remains in playback queue');
+
+  pending.splice(0).forEach((fn) => fn());
+  await settle();
+  assert.equal(ctrl.getMeta().has('slow.jpg'), false, 'stale load resurrected a deleted photo');
+  ctrl.destroy();
 });
-test('deleting all images empties the queue and frame',async()=>{
- const c=setup();c.names([]);await c.run('refresh()');await settle();
- assert.equal(c.run('slides.length'),0);assert.equal(c.frame.children.length,0);
+
+test('deleting all images empties the queue and both stage layers', async () => {
+  const dom = createMockDOM();
+  class MockImage {
+    set src(_) {
+      this.naturalWidth = 800;
+      this.naturalHeight = 1200;
+      queueMicrotask(() => this.onload?.());
+    }
+    decode() { return Promise.resolve(); }
+  }
+
+  const ctrl = PhotoStage.createController({
+    document: dom.document,
+    window: dom.window,
+    Image: MockImage,
+  });
+
+  ctrl.applyPlaylist([{ name: 'A.jpg', r: 0.67 }]);
+  await settle();
+  assert.equal(ctrl.getSlides().length, 1);
+
+  ctrl.applyPlaylist([]);
+  await settle();
+  assert.equal(ctrl.getSlides().length, 0);
+  assert.equal(dom.stageA.children.length, 0);
+  assert.equal(dom.stageB.children.length, 0);
+  ctrl.destroy();
 });
-test('new photos join the queue without a page reload',async()=>{
- const c=setup();c.names(['A.jpg','B.jpg','C.jpg']);await c.run('refresh()');await settle();
- assert.equal(c.run("slides.flat().some(x=>x.name==='C.jpg')"),true);
+
+test('new photos join the queue without a page reload', async () => {
+  const dom = createMockDOM();
+  class MockImage {
+    set src(_) {
+      this.naturalWidth = 800;
+      this.naturalHeight = 1200;
+      queueMicrotask(() => this.onload?.());
+    }
+    decode() { return Promise.resolve(); }
+  }
+
+  const ctrl = PhotoStage.createController({
+    document: dom.document,
+    window: dom.window,
+    Image: MockImage,
+  });
+
+  ctrl.applyPlaylist([{ name: 'A.jpg', r: 0.67 }, { name: 'B.jpg', r: 0.67 }]);
+  await settle();
+  ctrl.applyPlaylist([{ name: 'A.jpg', r: 0.67 }, { name: 'B.jpg', r: 0.67 }, { name: 'C.jpg', r: 0.67 }]);
+  await settle();
+  assert.equal(ctrl.getSlides().flat().some((x) => x.name === 'C.jpg'), true);
+  ctrl.destroy();
 });

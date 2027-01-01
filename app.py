@@ -10,6 +10,9 @@ import qrcode
 from flask import Flask, url_for
 from PIL import Image
 
+import board_service
+from board_service import BoardStore, create_board_blueprint
+import calendar_service
 from calendar_service import api as calendar_api
 from display_control import DisplayControl, DisplayScheduler
 import library_index
@@ -71,6 +74,21 @@ library = PhotoLibrary(
     data_dir_getter=_library_data_dir,
     recycle_getter=lambda: RECYCLE,
 )
+board_store = BoardStore(data_dir_getter=_library_data_dir)
+app.register_blueprint(create_board_blueprint(lambda: board_store))
+
+
+def asset_version() -> str:
+    """Compute a unified static asset version stamp from file mtimes."""
+    static_dir = BASE / 'static'
+    latest = 0
+    try:
+        for entry in static_dir.iterdir():
+            if entry.is_file():
+                latest = max(latest, entry.stat().st_mtime_ns)
+    except OSError:
+        return '1'
+    return str(latest // 1_000_000) if latest else '1'
 
 
 def allowed_file(filename):
@@ -168,6 +186,7 @@ register_library_routes(
         valid_path=valid_path,
         recycle_image=recycle_image,
         image_names=image_names,
+        get_asset_version=asset_version,
     ),
 )
 
@@ -176,9 +195,13 @@ app.register_blueprint(
         DisplayRuntime(
             get_display_control=lambda: display_control,
             get_display_scheduler=lambda: display_scheduler,
+            get_library=lambda: library,
+            get_board_store=lambda: board_store,
+            get_frame_prefs=calendar_service.prefs,
             read_settings=read_settings,
             management_url=management_url,
             qr_image=qr_image,
+            get_asset_version=asset_version,
         )
     )
 )

@@ -211,3 +211,45 @@ def test_display_mode_downscales_large_image_without_modifying_original(env):
     decoded = Image.open(io.BytesIO(disp_resp.data))
     assert decoded.size == (1920, 1280)
     assert big.read_bytes() == raw
+
+    # ?v= enables immutable long-lived cache header
+    v_resp = client.get('/image/big.jpg?display=1&v=12345')
+    assert v_resp.status_code == 200
+    assert 'immutable' in v_resp.headers.get('Cache-Control', '')
+
+
+def test_playlist_meta_exif_and_idle_content_version_stability(env):
+    client, photos, _ = env
+    album = photos / '桂林秋游'
+    album.mkdir()
+    buf = io.BytesIO()
+    im = Image.new('RGB', (1200, 800), '#446688')
+    exif = Image.Exif()
+    exif[272] = 'iPhone 15 Pro'
+    exif[306] = '2024:10:03 09:30:00'
+    im.save(buf, 'JPEG', exif=exif, quality=90)
+    (album / 'river.jpg').write_bytes(buf.getvalue())
+
+    # Default /api/playlist preserves legacy {name, r} contract
+    legacy = client.get('/api/playlist')
+    assert legacy.status_code == 200
+    assert legacy.json == [{'name': '桂林秋游/river.jpg', 'r': 1.5}]
+    v1 = legacy.headers['X-Library-Version']
+
+    # ?meta=1 returns enriched EXIF & album metadata
+    enriched = client.get('/api/playlist?meta=1')
+    assert enriched.status_code == 200
+    item = enriched.json[0]
+    assert item['name'] == '桂林秋游/river.jpg'
+    assert item['folder'] == '桂林秋游'
+    assert item['taken_at'] == '2024-10-03'
+    assert item['camera'] == 'iPhone 15 Pro'
+    assert isinstance(item['v'], int) and item['v'] > 0
+
+    # Idle sync with zero disk changes does NOT bump content_version or rewrite SQLite
+    db_file = module._library_data_dir() / 'library.db'
+    before_mtime = db_file.stat().st_mtime_ns
+    assert module.library.sync(force=True) is True
+    after_ver = client.get('/api/display-state').json['library']['content_version']
+    assert after_ver == v1
+    assert db_file.stat().st_mtime_ns == before_mtime

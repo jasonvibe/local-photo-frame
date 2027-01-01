@@ -1,137 +1,106 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1"><title>家庭相册</title><style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10151a;cursor:none}#frame{display:flex;width:100%;height:100%;gap:0}.tile{position:relative;min-width:0;height:100%;overflow:hidden}.bg{position:absolute;inset:-24px;background-size:cover;background-position:center;filter:blur(20px);opacity:.45}.photo{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;image-orientation:from-image}
-</style><style>.photo{object-position:center 35%}.bg{display:none}</style><link rel="stylesheet" href="/static/frame.css"><link rel="stylesheet" href="/static/collection.css?v=1"></head><body>
-<div id="surface" class="G">
-<div id="window"><main id="frame"></main></div>
-<div id="today"><div id="calendar"></div><div id="weather"></div></div>
-<footer id="upcoming"></footer></div><script>
-const meta=new Map(),retryAfter=new Map();let slides=[],index=0,key='',seconds=15,rotation=0,timer,refreshTimer,currentNames=new Set(),refreshTask=null,advancing=false,sampledMode=false,libVersion='',lastMetaCheck=0;
-let layout='auto', paused=false;
-function encodePath(name){return name.split('/').map(encodeURIComponent).join('/');}
-function pictureAspect(){
- const frame=document.getElementById('frame');
- return frame.clientHeight?frame.clientWidth/frame.clientHeight:innerWidth/innerHeight;
-}
-function plan(items,aspect){if(layout!=='auto')return items.map(x=>[x]);const out=[],portraits=items.filter(x=>x.r<.95);for(const x of items.filter(x=>x.r>=.95))out.push([x]);while(portraits.length){let count=Math.min(2,portraits.length);if(portraits.length>=3){const sum2=portraits[0].r+portraits[1].r;const sum3=sum2+portraits[2].r;if(Math.abs(Math.log(sum3/aspect))<Math.abs(Math.log(sum2/aspect)))count=3;}out.push(portraits.splice(0,count));}return out;}
-function shuffled(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
-function show(){const frame=document.getElementById('frame'),group=slides[index];if(!group){frame.replaceChildren();return;}const fragment=document.createDocumentFragment();for(const item of group){const tile=document.createElement('section');tile.className='tile';tile.style.flex=String(item.r);const url='/image/'+encodePath(item.name)+'?display=1';const photo=new Image();photo.className='photo';photo.onerror=()=>forgetPhoto(item.name);photo.src=url;photo.alt='';tile.append(photo);fragment.append(tile);}frame.replaceChildren(fragment);}
-function rebuild(immediate=false){const current=(slides[index]||[]).filter(x=>currentNames.has(x.name)&&meta.has(x.name));const keep=new Set(current.map(x=>x.name));const rest=Array.from(meta.values()).filter(x=>currentNames.has(x.name)&&!keep.has(x.name));slides=shuffled(plan(shuffled(rest),pictureAspect()));if(current.length)slides.unshift(current);index=0;if(immediate||!document.getElementById('frame').children.length)show(true);}
-function forgetPhoto(name){if(!meta.has(name))return;meta.delete(name);retryAfter.set(name,Date.now()+30000);rebuild(true);refresh();}
-function restart(){clearInterval(timer);timer=setInterval(async()=>{if(advancing||paused||window.__blackout)return;advancing=true;try{if(sampledMode&&slides.length&&index+1>=slides.length){await refresh(true);}else{await refresh();if(slides.length){if(index+1>=slides.length){regroup();index=0;}else index++;show();}}}finally{advancing=false;}},seconds*1000);}
-function refresh(forceBatch=false){if(refreshTask)return refreshTask;refreshTask=syncPlaylist(forceBatch).finally(()=>{refreshTask=null;});return refreshTask;}
-async function checkSampledVersion(){if(Date.now()-lastMetaCheck<6000)return false;lastMetaCheck=Date.now();try{const r=await fetch('/api/folders',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!r.ok)return false;const info=await r.json();if(!info.online||info.enabled_total===0)return true;return Boolean(info.version&&info.version!==libVersion);}catch{return false;}}
-async function syncPlaylist(forceBatch=false){try{if(sampledMode&&!forceBatch&&slides.length){const dirty=await checkSampledVersion();if(!dirty)return;forceBatch=true;}const response=await fetch('/api/playlist',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!response.ok)return;const items=await response.json();if(!Array.isArray(items)||items.some(x=>typeof x.name!=='string'||!Number.isFinite(x.r)||x.r<=0))return;const isSampled=response.headers?.get?.('X-Library-Sampled')==='1';const nextVer=response.headers?.get?.('X-Library-Version')||'';sampledMode=isSampled;if(nextVer)libVersion=nextVer;if(isSampled){meta.clear();retryAfter.clear();currentNames=new Set(items.map(x=>x.name));for(const item of items)meta.set(item.name,item);key=nextVer+':'+items.length;slides=shuffled(plan(shuffled(Array.from(meta.values())),pictureAspect()));index=0;show(!document.getElementById('frame').children.length);window.onPlaylist?.();return;}const names=items.map(x=>x.name),nextKey=JSON.stringify(items.slice().sort((a,b)=>a.name.localeCompare(b.name)));const changed=nextKey!==key;let deleted=false;currentNames=new Set(names);for(const n of meta.keys())if(!currentNames.has(n)){meta.delete(n);deleted=true;}for(const n of retryAfter.keys())if(!currentNames.has(n))retryAfter.delete(n);let added=false;for(const item of items){if((retryAfter.get(item.name)||0)>Date.now())continue;if(!meta.has(item.name)){added=true;retryAfter.delete(item.name);}meta.set(item.name,item);}key=nextKey;if(changed||added){rebuild(deleted||!items.length);window.onPlaylist?.();}}catch(e){console.error(e);}}
-async function settings(){try{const r=await fetch('/settings',{cache:'no-store'});if(!r.ok)return;const s=await r.json();const next=Math.max(3,Number(s.nextImage)||15);if(next!==seconds){seconds=next;restart();}}catch(e){console.error(e);}}
-window.addEventListener('resize',()=>rebuild(true));
-window.addEventListener('online',()=>refresh(sampledMode));
-window.addEventListener('pageshow',()=>refresh(false));
-restart();settings();refresh();refreshTimer=setInterval(refresh,2000);setInterval(settings,3000);
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>家庭相册</title>
+  <link rel="stylesheet" href="/static/frame.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/collection.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/cover.css?v={{ asset_version }}">
+</head>
+<body>
+  <div id="surface" class="V cover-theme" data-theme="V">
+    <div id="stage-host">
+      <div id="window">
+        <div id="stage-a" class="stage-layer is-active" aria-live="off"></div>
+        <div id="stage-b" class="stage-layer is-standby" aria-hidden="true"></div>
+        <div id="stage-skeleton" class="stage-skeleton" hidden>
+          <div class="skeleton-pulse"></div>
+          <span class="skeleton-label">正在准备相册画面…</span>
+        </div>
+      </div>
+    </div>
 
-// Random transitions v1
-const renderStill=show;let lastEffect=-1,fxGeneration=0,activeFx=[];
-show=function(immediate=false){
-const frame=document.getElementById('frame');const generation=++fxGeneration;
-activeFx.forEach(a=>a.cancel());activeFx=[];document.getElementById('outgoing')?.remove();
-const previous=!immediate&&frame.children.length?frame.cloneNode(true):null;
-if(previous){previous.id='outgoing';previous.style.cssText='position:absolute;inset:0;display:flex;gap:0;z-index:2;pointer-events:none;background:#10151a';frame.parentNode.append(previous);}
-renderStill();if(!previous)return;
-const ready=Array.from(frame.querySelectorAll('.photo')).map(im=>im.decode().catch(()=>{}));
-Promise.all(ready).then(()=>{if(generation!==fxGeneration){previous.remove();return;}
-let effect=Math.floor(Math.random()*3);if(effect>=lastEffect)effect++;lastEffect=effect;
-const direction=Math.random()<.5?-1:1;let incoming=[{opacity:0},{opacity:1}],outgoing=[{opacity:1},{opacity:0}];
-if(effect===1){incoming=[{transform:'translateX('+(direction*8)+'%)',opacity:0},{transform:'translateX(0)',opacity:1}];outgoing=[{transform:'translateX(0)',opacity:1},{transform:'translateX('+(-direction*8)+'%)',opacity:0}];}
-if(effect===2){incoming=[{transform:'translateY('+(direction*8)+'%)',opacity:0},{transform:'translateY(0)',opacity:1}];outgoing=[{transform:'translateY(0)',opacity:1},{transform:'translateY('+(-direction*8)+'%)',opacity:0}];}
-if(effect===3){incoming=[{transform:'scale(.96)',opacity:0},{transform:'scale(1)',opacity:1}];outgoing=[{transform:'scale(1)',opacity:1},{transform:'scale(1.04)',opacity:0}];}
-const options={duration:900,easing:'cubic-bezier(.22,.61,.36,1)'};
-activeFx=[frame.animate(incoming,options),previous.animate(outgoing,options)];
-Promise.allSettled(activeFx.map(a=>a.finished)).then(()=>previous.remove());
-});};
+    <article id="art-chrome" hidden></article>
 
-// Regroup portraits at every round boundary
-function groupPairs(groups){const pairs=new Set();for(const group of groups)for(let a=0;a<group.length;a++)for(let b=a+1;b<group.length;b++)pairs.add(JSON.stringify([group[a].name,group[b].name].sort()));return pairs;}
-function regroup(){const previous=groupPairs(slides),items=Array.from(meta.values());let best=slides,bestScore=Infinity;const last=JSON.stringify((slides[slides.length-1]||[]).map(x=>x.name).sort());for(let attempt=0;attempt<40;attempt++){const candidate=shuffled(plan(shuffled(items.slice()),pictureAspect()));const pairs=groupPairs(candidate);let score=0;for(const pair of pairs)if(previous.has(pair))score++;if(candidate.length>1&&JSON.stringify(candidate[0].map(x=>x.name).sort())===last)score++;if(score<bestScore){best=candidate;bestScore=score;}if(score===0)break;}slides=best;}
-</script>
-<style>
-#manage-code{position:fixed;right:1.6vw;top:2vh;z-index:1000;background:#133934;color:white;text-align:center;font:500 clamp(13px,1.1vw,24px)/1.9 "Microsoft YaHei",sans-serif;border-radius:8px;overflow:hidden;box-shadow:0 2px 14px #0004}
-#manage-code img{display:block;width:clamp(128px,10vw,240px);image-rendering:pixelated}
-</style>
-<aside id="manage-code" hidden><img alt="相册管理二维码">扫码管理</aside>
-<script>
-const badge = document.getElementById('manage-code');
-let lastImage;
-async function updateBadge(){
-  try {
-    const response = await fetch('/api/management-qr',{cache:'no-store',signal:AbortSignal.timeout(4000)});
-    if(!response.ok) throw Error('QR unavailable');
-    const {image} = await response.json();
-    if(image && image !== lastImage) badge.querySelector('img').src = 'data:image/png;base64,' + image;
-    badge.hidden = !image;
-    lastImage = image;
-  } catch { badge.hidden = true; }
-  finally { setTimeout(updateBadge, 4000); }
-}
-updateBadge();
-</script>
-<style>
-#blackout-screen{position:fixed;inset:0;z-index:99999;background:#000;cursor:none;touch-action:none}
-</style>
-<div id="blackout-screen" hidden></div>
-<script>
-(()=>{
-  if(!['127.0.0.1','localhost','[::1]'].includes(location.hostname))return;
-  const overlay=document.getElementById('blackout-screen');
-  let waking=false,wakeLock=null;
-  window.__blackout=false;
-  async function acquireWakeLock(){
-    if(wakeLock||!navigator.wakeLock?.request||!window.__blackout)return;
-    try{
-      const sentinel=await navigator.wakeLock.request('screen');
-      if(!window.__blackout){sentinel.release().catch(()=>{});return;}
-      wakeLock=sentinel;
-      sentinel.addEventListener('release',()=>{if(wakeLock===sentinel)wakeLock=null;});
-    }catch{}
-  }
-  function releaseWakeLock(){
-    if(!wakeLock)return;
-    const s=wakeLock;wakeLock=null;
-    s.release().catch(()=>{});
-  }
-  function setBlackout(off){
-    window.__blackout=!!off;
-    overlay.hidden=!off;
-    if(window.__blackout)acquireWakeLock();
-    else releaseWakeLock();
-  }
-  document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden&&window.__blackout)acquireWakeLock();
-  });
-  async function syncDisplay(){
-    if(waking)return;
-    try{
-      const r=await fetch('/api/display',{cache:'no-store',signal:AbortSignal.timeout(4000)});
-      if(!r.ok)return;
-      const d=await r.json();
-      if(typeof d.off==='boolean')setBlackout(d.off);
-    }catch{}
-  }
-  async function wake(){
-    if(!window.__blackout||waking)return;
-    waking=true;
-    try{
-      const r=await fetch('/api/display',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({off:false}),signal:AbortSignal.timeout(6000)});
-      if(r.ok){
-        const d=await r.json();
-        if(d.off===false)setBlackout(false);
-      }
-    }catch{}finally{
-      waking=false;
-      syncDisplay();
-    }
-  }
-  overlay.addEventListener('pointerdown',wake);
-  overlay.addEventListener('mousedown',wake);
-  window.addEventListener('keydown',()=>{if(window.__blackout)wake();});
-  syncDisplay();
-  setInterval(syncDisplay,2000);
-})();
-</script><script src="/static/collection.js?v=1"></script><script src="/static/frame.js?v=2"></script></body></html>
+    <div id="today">
+      <div id="calendar"></div>
+      <div id="weather"></div>
+    </div>
+    <footer id="upcoming"></footer>
+
+    <div id="cover-hud" aria-label="相框信息层">
+      <div class="cover-scrim-top" aria-hidden="true"></div>
+      <div class="cover-scrim-bottom" aria-hidden="true"></div>
+
+      <header class="cover-top">
+        <section class="cover-clock-block">
+          <div class="cover-time-row">
+            <time id="hud-time" class="cover-time">--:--</time>
+            <span id="hud-badge-memory" class="memory-badge" hidden>那年今日</span>
+          </div>
+          <div class="cover-date-row">
+            <span id="hud-date" class="cover-date"></span>
+            <span id="hud-weekday" class="cover-weekday"></span>
+            <span id="hud-lunar" class="cover-lunar"></span>
+          </div>
+          <div id="hud-almanac" class="cover-almanac" hidden></div>
+        </section>
+
+        <section id="hud-weather" class="cover-weather-pill" hidden></section>
+      </header>
+
+      <div class="cover-bottom">
+        <div class="cover-bottom-left">
+          <div id="hud-caption" class="photo-caption" hidden></div>
+          <div id="hud-reminders" class="cover-reminders" hidden></div>
+        </div>
+        <div class="cover-bottom-right">
+          <section id="board-host" class="board-host" hidden aria-label="家庭留言板"></section>
+        </div>
+      </div>
+    </div>
+
+    <div id="frame-status" class="frame-status" role="status" aria-live="polite" hidden></div>
+
+    <div id="quick-bar" class="quick-bar" hidden aria-label="播放控制">
+      <button type="button" id="qb-prev" aria-label="上一张">‹ 上一张</button>
+      <button type="button" id="qb-pause" aria-label="暂停或继续">暂停</button>
+      <button type="button" id="qb-next" aria-label="下一张">下一张 ›</button>
+      <button type="button" id="qb-board" aria-label="查看全部留言" hidden>留言板</button>
+      <button type="button" id="qb-qr" aria-label="显示管理二维码" hidden>扫码管理</button>
+      <span id="qb-meta" class="qb-meta"></span>
+    </div>
+
+    <aside id="board-drawer" class="board-drawer" hidden aria-label="全部家庭留言">
+      <div class="drawer-head">
+        <h2>家庭留言板</h2>
+        <button type="button" id="drawer-close" aria-label="关闭留言板">✕</button>
+      </div>
+      <div id="board-drawer-list" class="drawer-list"></div>
+    </aside>
+
+    <div id="qr-modal" class="qr-modal" hidden role="dialog" aria-label="手机扫码管理">
+      <div class="qr-modal-card">
+        <img id="qr-modal-img" alt="手机扫码上传与留言">
+        <p class="qr-modal-title">手机扫码 · 上传照片或发留言</p>
+        <p class="qr-modal-sub">轻触任意位置关闭</p>
+      </div>
+    </div>
+  </div>
+
+  <aside id="manage-code" class="qr-subtle" hidden role="button" tabindex="0" aria-label="放大管理二维码">
+    <img alt="相册管理二维码">
+    <span>扫码留言</span>
+  </aside>
+
+  <div id="blackout-screen" hidden></div>
+
+  <script src="/static/stage.js?v={{ asset_version }}"></script>
+  <script src="/static/collection.js?v={{ asset_version }}"></script>
+  <script src="/static/board.js?v={{ asset_version }}"></script>
+  <script src="/static/hud.js?v={{ asset_version }}"></script>
+  <script src="/static/sync.js?v={{ asset_version }}"></script>
+</body>
+</html>

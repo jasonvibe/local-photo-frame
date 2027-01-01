@@ -1,4 +1,4 @@
-# Local Photo Frame Surface 部署器
+﻿# Local Photo Frame Surface 部署器
 # 用法: powershell -NoProfile -ExecutionPolicy Bypass -File surface-deploy.ps1 -ZipPath <压缩包路径> [-InstallDir <目录>] [-Firewall] [-AutoStart]
 # 行为: 停止旧服务 → 备份并保留 images/recycle/settings → 覆盖代码 → 建 venv 装依赖 → 启动 → 自检
 param(
@@ -113,13 +113,14 @@ foreach ($i in 1..20) {
   Start-Sleep -Milliseconds 800
   try {
     $playlist = Invoke-RestMethod "http://127.0.0.1:$Port/api/playlist" -TimeoutSec 3
+    $state = Invoke-RestMethod "http://127.0.0.1:$Port/api/display-state" -TimeoutSec 3
     $home = Invoke-WebRequest "http://127.0.0.1:$Port/" -TimeoutSec 3 -UseBasicParsing
     $upload = Invoke-WebRequest "http://127.0.0.1:$Port/upload" -TimeoutSec 3 -UseBasicParsing
-    $videoReady = ($home.Content -match 'canplay') -and ($home.Content -match 'wakeVideos')
-    $started = $videoReady -and ($upload.StatusCode -eq 200)
+    $stageReady = ($home.Content -match 'stage-host') -and ($null -ne $state.library)
+    $started = $stageReady -and ($upload.StatusCode -eq 200)
     if ($started) {
       Write-Host '== 部署完成，自检通过 =='
-      Write-Host ("版本特征: 视频播放 " + $(if ($videoReady) { '已启用' } else { '未启用' }))
+      Write-Host ("版本特征: 封面舞台与聚合状态接口 " + $(if ($stageReady) { '已就绪' } else { '未就绪' }))
       Write-Host ("播放列表: " + @($playlist).Count + " 个媒体文件")
       Write-Host ("app.py SHA256: " + (Get-FileHash (Join-Path $InstallDir 'app.py') -Algorithm SHA256).Hash)
       $ips = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |

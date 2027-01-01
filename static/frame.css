@@ -1,132 +1,656 @@
-#surface{--gold:#f5d68a;--ink:#193f39;--paper:#f6f8ef;--fit:cover;display:grid;width:100vw;height:100dvh;grid-template:1fr 22% / 61% 39%;background:linear-gradient(120deg,#06312e,#21685f);color:var(--ink);font:1.48vw/1.4 "Segoe UI","Microsoft YaHei",sans-serif}
-#surface *{min-width:0;min-height:0}
-#window{position:relative;overflow:hidden;background:#10151a;display:grid;place-items:center;grid-template:100% / 100%}
-#window .photo{object-fit:var(--fit)}
-.portrait #frame,.portrait #outgoing{width:auto;max-width:100%;aspect-ratio:3/4;height:100%;margin:auto}
-#today{display:grid;grid-template-rows:46fr 54fr;gap:1vw;padding:1.15vw}
-#calendar,#weather{padding:1.6vw;border-radius:1vw;background:linear-gradient(120deg,#fffef6,#e7f4ed);display:flex;align-items:center;justify-content:space-around}
-.date,.detail,#weather{display:flex;flex-direction:column;text-align:center;align-items:center}
-.date strong{font:normal 9vw/1.05 Georgia}
-.detail{text-align:left;align-items:start;line-height:1.75;font-size:1.35vw;border-left:1px solid #7d9c934d;padding-left:1.6vw}
-.detail b{font-size:1.8vw}
-time{font-size:2.4vw;line-height:1.3;font-weight:500;font-variant-numeric:tabular-nums}
-.yi{margin-top:.45vw}
-.yi i{background:#bc5143;color:white;font:normal 1.17vw sans-serif;padding:.1vw .25vw;border-radius:.2vw;margin-right:.5vw}
-.yi i+i{background:#456158}
-#weather{align-items:stretch;gap:.7vw;justify-content:space-evenly}
-.temp,.week,.metrics{display:flex;align-items:center;justify-content:space-between}
-.temp svg{width:5vw}.temp strong{font:500 5.5vw/1 Georgia}.temp b{font-size:1.9vw}
-.metrics{font-size:1.32vw;justify-content:center}
-.week{border-top:1px solid #7d9c9366;padding-top:.7vw}
-.week div{font-size:1.12vw;flex:1;padding:.32vw 0}
-.week div:first-child{background:#f9df9a;color:#153933;border-radius:.45vw}
-.week svg{display:block;width:2.4vw;margin:.2vw auto}
-#upcoming{display:flex;grid-column:1/-1;color:white;border-top:.16vw solid var(--gold);gap:4vw;padding:1.3vw 3vw}
-#upcoming section{flex:1}
-#upcoming h3{margin:0 0 .5vw;padding-bottom:.5vw;border-bottom:1px solid #d0b77580;font-size:1.72vw;letter-spacing:.1vw;color:var(--gold);font-weight:500}
-#upcoming section div{display:flex;justify-content:space-between;font-size:1.6vw;line-height:1.7;gap:.55vw}
-#upcoming span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#upcoming b{color:var(--gold);white-space:nowrap;font-weight:500;flex-shrink:0}
-#upcoming .now{background:#ba3b30;color:white;padding:0 .45vw;border-radius:.3vw}
-#surface.H #window,.P #today,.P #upcoming,#surface.no-events #upcoming,.dry #weather{display:none}
-#surface.no-events{grid-template-rows:1fr 0}
-#surface.P{display:block} .P #window{height:100%}
-.H #today{grid-column:1/-1;grid-template:1fr /44fr 56fr;padding:3vw;gap:3vw;color:white}
-.H #calendar{flex-direction:column;align-items:start;padding:0;background:none}
-.H .date{align-items:start;font-size:2.2vw}
-.H .date strong{font-size:15vw}
-.H .detail{padding:0;border:0;font-size:1.6vw;display:block}
-.H .detail b{margin-right:1vw;font-size:2.15vw}
-.H time{display:block;font-size:3.2vw}
-.H #weather{background:#ffffff10;border:1px solid #ffffff45;padding:2.4vw}
-.H .temp strong{font-size:8vw}.H .temp b{font-size:2.6vw}
-.H .metrics{font-size:1.82vw}.H .week div{font-size:1.48vw}.H .week svg{width:3.5vw;margin:.9vw auto}
-#surface.H #upcoming{background:var(--paper);color:var(--ink);--gold:#276057}
-#surface:is(.B,.E){grid-template:1fr 17% /65% 35%;background:#faf7ed}
-#surface.E{grid-template-columns:35% 65%;background:#e1eff6;color:#193853}
-.E #window,.C #window{grid-column:2;grid-row:1}
-.E #window{border-radius:22vw 0 0 0}
-:is(.B,.E,.C,.F) #calendar,:is(.B,.E,.C,.F) #weather{background:none;padding:.8vw}
-:is(.B,.E) #weather{border-top:1px solid #8fa49e;border-radius:0}
-.B .date strong{color:#b4482d}.E .date strong{color:#235a89}
-:is(.B,.E,.F,.D) #upcoming{color:inherit;--gold:#326356}
-#surface.C,#surface.F{grid-template:1fr 16% /36% 64%;background:#112033;color:#f0f6ff;--gold:#99cbff}
-#surface.F{grid-template-columns:64% 36%;background:#e8efdc;color:var(--ink)}
-:is(.C,.F) #window{margin:1vw;border-radius:1vw}
-:is(.C,.F) #today{grid-template-rows:58fr 42fr;gap:0}
-:is(.C,.F) #calendar{display:block;text-align:center}
-:is(.C,.F) .date{display:block;font-size:1.5vw}
-.month{display:grid;grid-template-columns:repeat(7,1fr);font-size:1.35vw;line-height:2.45vw;margin:.4vw auto}
-.selected{background:#9acfe4;border-radius:1vw;color:#112033}
-:is(.C,.F) .detail{display:flex;align-items:center;flex-direction:row;justify-content:center;font-size:1.15vw;gap:.6vw;padding:0;border:0}
-:is(.C,.F) .detail b{font-size:1.3vw}
-:is(.C,.F) time{position:fixed;bottom:19%;right:3%;color:white;font-size:4.5vw;text-shadow:0 1px 12px #000}
-.F time{left:3%;right:auto}
-:is(.C,.F) .yi{position:fixed;top:3vw;left:39%;background:#142732ac;color:white;padding:.4vw .8vw;border-radius:.6vw}
-.F .yi{left:3%}
-#surface.A,#surface.D{display:block;color:white;background:#fffdf5}
-.A #window{height:100%}.D #window{height:81%}
-:is(.A,.D) #today{position:absolute;inset:0;display:block;pointer-events:none;background:linear-gradient(#091d35a8,transparent 35%,transparent 51%,#071a27eb)}
-:is(.A,.D) #calendar,:is(.A,.D) #weather{position:absolute;background:none;display:block;padding:0;left:3vw;bottom:19%;text-shadow:0 1px 7px #0007}
-:is(.A,.D) .date,:is(.A,.D) .detail{display:flex;flex-direction:row;gap:1vw;border:0;padding:0;align-items:center;font-size:1.7vw}
-:is(.A,.D) .date strong{font-size:6vw}
-:is(.A,.D) time{position:fixed;left:3vw;top:2vw;font-size:6vw}
-:is(.A,.D) .yi,:is(.A,.D) .week,:is(.A,.D) .metrics{display:none}
-#surface:is(.A,.D) #weather{left:auto;right:3vw;bottom:20%}
-:is(.A,.D) .temp{gap:1vw}
-:is(.A,.D) #upcoming{position:absolute;inset:auto 0 0;height:16%}
-.D #upcoming{background:#fffdf5;color:#283a35;height:19%}
-#surface.D #calendar,#surface.D #weather{bottom:21%}
-#surface.P #today,#surface.P #upcoming{display:none}
-.dry #calendar{grid-row:1/-1;grid-column:1/-1}
-.F .yi{left:auto;right:39%}
-#surface:is(.A,.D) #weather{min-width:28vw}
-#surface:is(.A,.D) .temp{justify-content:flex-end}
-#surface:is(.A,.D).dry #weather{display:none}
-#surface.D.no-events #window{height:100%}
-#surface:is(.A,.D).no-events :is(#weather,#calendar){bottom:4%}
-#surface:is(.C,.F).no-events time{bottom:4%}
-#surface:is(.C,.F).dry .month{line-height:4.2vw;font-size:1.9vw}
-#surface.H.dry #calendar{flex-direction:row;justify-content:space-evenly;align-items:center}
-#surface.H.dry .date strong{font-size:23vw}
-#surface.H.dry time{font-size:7vw}
+/* Classic Themes A–G, Calendar Mode H, Pure Photo Mode P — upgraded with fluid clamp() typography, fixed 宜/忌 badges, and full portrait responsiveness. */
 
-/* QR occupies its own part of the footer; no picture extends under it. */
-body #manage-code{
-  inset:auto 1.7vw 1.15vh auto;
-  width:14.4vh;
-  font-size:1.78vh;
-  line-height:1.4;
-  box-shadow:none;
-  border-radius:.65vh;
-  background:#123932;
+#surface {
+  --gold: #f5d68a;
+  --ink: #193f39;
+  --paper: #f6f8ef;
+  --fit: cover;
+  display: grid;
+  width: 100vw;
+  height: 100dvh;
+  grid-template: 1fr 20% / 62% 38%;
+  background: linear-gradient(120deg, #06312e, #21685f);
+  color: var(--ink);
+  font: clamp(13px, 1.45vmin, 22px) / 1.45 "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
 }
-body #manage-code img{width:100%;height:auto}
-body:has(#manage-code:not([hidden])) #surface:not(.P){
-  grid-template-rows:1fr max(19.2vh, min(22vh,13vw));
+
+#surface * {
+  min-width: 0;
+  min-height: 0;
 }
-body:has(#manage-code:not([hidden])) #surface #upcoming{
-  padding-right:calc(14.4vh + 4vw);
-  gap:3vw;
+
+#today {
+  display: grid;
+  grid-template-rows: 46fr 54fr;
+  gap: clamp(8px, 1vmin, 16px);
+  padding: clamp(10px, 1.2vmin, 18px);
+  z-index: 4;
 }
-body:has(#manage-code:not([hidden])) #surface:is(.A,.D) #window{height:80.8vh}
-body:has(#manage-code:not([hidden])) #surface:is(.A,.D) #today{bottom:19.2vh}
-body:has(#manage-code:not([hidden])) #surface:is(.A,.D) :is(#weather,#calendar){bottom:5%}
-body:has(#manage-code:not([hidden])) #surface:is(.A,.D) #upcoming{height:19.2vh}
-body:has(#manage-code:not([hidden])) #surface:is(.C,.F) time{bottom:24vh}
-body:has(#manage-code:not([hidden])) #surface:is(.A,.D) {background:#10332f}
-body:has(#manage-code:not([hidden])) #surface.D #upcoming{color:#183833}
-body:has(#manage-code:not([hidden])) #surface:is(.P,.no-events) #window{
-  margin-right:0;
-  width:100%;
+
+#calendar,
+#weather {
+  padding: clamp(12px, 1.6vmin, 24px);
+  border-radius: clamp(10px, 1.2vmin, 16px);
+  background: linear-gradient(120deg, #fffef6, #e7f4ed);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
 }
-body:has(#manage-code:not([hidden])) #surface.P,
-body:has(#manage-code:not([hidden])) #surface.no-events{
-  width:calc(100% - 17.8vh);
-  grid-template-rows:1fr 0;
+
+.date,
+.detail,
+#weather {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  align-items: center;
 }
-body:has(#manage-code:not([hidden])) #surface.no-events:is(.A,.D) #window{height:100%}
-body:has(#manage-code:not([hidden])) #surface.no-events:is(.A,.D) #today{bottom:0;right:17.8vh}
-body:has(#manage-code:not([hidden])) #surface.no-events:is(.C,.F) time{bottom:4vh}
-body:has(#manage-code:not([hidden])) #surface.C.no-events #window{width:auto;margin-right:1vw}
-body:has(#manage-code:not([hidden])) #surface.C.no-events time{right:calc(17.8vh + 3vw)}
+
+.date strong {
+  font: 400 clamp(46px, 8.2vmin, 118px) / 1.02 Georgia, serif;
+}
+
+.detail {
+  text-align: left;
+  align-items: flex-start;
+  line-height: 1.65;
+  font-size: clamp(12px, 1.35vmin, 18px);
+  border-left: 1px solid #7d9c934d;
+  padding-left: clamp(10px, 1.5vmin, 22px);
+}
+
+.detail b {
+  font-size: clamp(14px, 1.7vmin, 22px);
+}
+
+#surface:not(.cover-theme) time {
+  font-size: clamp(20px, 2.5vmin, 34px);
+  line-height: 1.25;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.yi {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.yi-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: clamp(12px, 1.2vmin, 15px);
+}
+
+.yi i.yi-good {
+  background: #c45344;
+  color: #ffffff;
+  font: 600 clamp(12px, 1.15vmin, 13px) / 1 sans-serif;
+  padding: 3px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.yi i.yi-bad {
+  background: #3f6a5f;
+  color: #ffffff;
+  font: 600 clamp(12px, 1.15vmin, 13px) / 1 sans-serif;
+  padding: 3px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+#weather {
+  align-items: stretch;
+  gap: clamp(6px, 0.7vmin, 12px);
+  justify-content: space-evenly;
+}
+
+.weather-placeholder {
+  text-align: center;
+  font-size: clamp(13px, 1.4vmin, 18px);
+  opacity: 0.78;
+}
+
+.temp,
+.week,
+.metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.temp svg {
+  width: clamp(32px, 4.6vmin, 64px);
+  height: clamp(32px, 4.6vmin, 64px);
+  flex-shrink: 0;
+}
+
+.temp strong {
+  font: 500 clamp(32px, 5.2vmin, 70px) / 1 Georgia, serif;
+}
+
+.temp b {
+  font-size: clamp(14px, 1.8vmin, 24px);
+}
+
+.metrics {
+  font-size: clamp(12px, 1.3vmin, 17px);
+  justify-content: center;
+}
+
+.week {
+  border-top: 1px solid #7d9c9366;
+  padding-top: 6px;
+  gap: 2px;
+}
+
+.week div {
+  font-size: clamp(12px, 1.12vmin, 15px);
+  flex: 1;
+  padding: 4px 1px;
+  text-align: center;
+}
+
+.week div:first-child {
+  background: #f9df9a;
+  color: #153933;
+  border-radius: 6px;
+}
+
+.week svg {
+  display: block;
+  width: clamp(18px, 2.2vmin, 30px);
+  height: clamp(18px, 2.2vmin, 30px);
+  margin: 2px auto;
+}
+
+#upcoming {
+  display: flex;
+  grid-column: 1 / -1;
+  color: #ffffff;
+  border-top: 2px solid var(--gold);
+  gap: clamp(16px, 3.2vmin, 44px);
+  padding: clamp(10px, 1.3vmin, 18px) clamp(18px, 2.8vmin, 40px);
+  z-index: 4;
+}
+
+body:has(#manage-code:not([hidden])) #surface:not(.cover-theme):not(.artistic):not(.P) #upcoming {
+  padding-right: calc(clamp(74px, 7.8vmin, 108px) + clamp(24px, 3vmin, 40px));
+}
+
+#upcoming section {
+  flex: 1;
+}
+
+#upcoming h3 {
+  margin: 0 0 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #d0b77580;
+  font-size: clamp(13px, 1.55vmin, 21px);
+  letter-spacing: 0.06em;
+  color: var(--gold);
+  font-weight: 500;
+}
+
+#upcoming section div {
+  display: flex;
+  justify-content: space-between;
+  font-size: clamp(13px, 1.48vmin, 20px);
+  line-height: 1.65;
+  gap: 8px;
+}
+
+#upcoming span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#upcoming b {
+  color: var(--gold);
+  white-space: nowrap;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+#upcoming .now {
+  background: #ba3b30;
+  color: #ffffff;
+  padding: 0 6px;
+  border-radius: 4px;
+}
+
+/* Mode visibility toggles */
+#surface.H #stage-host,
+#surface.P #today,
+#surface.P #upcoming,
+#surface.no-events #upcoming,
+.dry #weather {
+  display: none;
+}
+
+#surface.no-events {
+  grid-template-rows: 1fr 0;
+}
+
+#surface.P {
+  display: block;
+}
+
+#surface.P #stage-host {
+  width: 100%;
+  height: 100%;
+}
+
+/* Calendar-Only Mode H */
+.H #today {
+  grid-column: 1 / -1;
+  grid-template: 1fr / 44fr 56fr;
+  padding: clamp(20px, 3vmin, 44px);
+  gap: clamp(20px, 3vmin, 44px);
+  color: #ffffff;
+}
+
+.H #calendar {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0;
+  background: none;
+}
+
+.H .date {
+  align-items: flex-start;
+  font-size: clamp(18px, 2.2vmin, 30px);
+}
+
+.H .date strong {
+  font-size: clamp(72px, 14vmin, 180px);
+}
+
+.H .detail {
+  padding: 0;
+  border: 0;
+  font-size: clamp(14px, 1.6vmin, 22px);
+  display: block;
+}
+
+.H .detail b {
+  margin-right: 10px;
+  font-size: clamp(18px, 2.1vmin, 28px);
+}
+
+.H time {
+  display: block;
+  font-size: clamp(28px, 3.6vmin, 48px) !important;
+}
+
+.H #weather {
+  background: #ffffff12;
+  border: 1px solid #ffffff38;
+  padding: clamp(16px, 2.4vmin, 32px);
+}
+
+.H .temp strong {
+  font-size: clamp(46px, 7.6vmin, 102px);
+}
+
+.H .temp b {
+  font-size: clamp(18px, 2.4vmin, 32px);
+}
+
+.H .metrics {
+  font-size: clamp(14px, 1.7vmin, 22px);
+}
+
+.H .week div {
+  font-size: clamp(12px, 1.4vmin, 18px);
+}
+
+.H .week svg {
+  width: clamp(24px, 3.2vmin, 44px);
+  height: clamp(24px, 3.2vmin, 44px);
+  margin: 6px auto;
+}
+
+#surface.H #upcoming {
+  background: var(--paper);
+  color: var(--ink);
+  --gold: #276057;
+}
+
+/* Themes B & E */
+#surface:is(.B, .E) {
+  grid-template: 1fr 17% / 65% 35%;
+  background: #faf7ed;
+}
+
+#surface.E {
+  grid-template-columns: 35% 65%;
+  background: #e1eff6;
+  color: #193853;
+}
+
+.E #stage-host,
+.C #stage-host {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.E #window {
+  border-radius: clamp(40px, 14vmin, 200px) 0 0 0;
+}
+
+:is(.B, .E, .C, .F) #calendar,
+:is(.B, .E, .C, .F) #weather {
+  background: none;
+  padding: clamp(8px, 0.9vmin, 14px);
+}
+
+:is(.B, .E) #weather {
+  border-top: 1px solid #8fa49e;
+  border-radius: 0;
+}
+
+.B .date strong {
+  color: #b4482d;
+}
+
+.E .date strong {
+  color: #235a89;
+}
+
+:is(.B, .E, .F, .D) #upcoming {
+  color: inherit;
+  --gold: #326356;
+}
+
+/* Themes C & F */
+#surface.C,
+#surface.F {
+  grid-template: 1fr 16% / 36% 64%;
+  background: #112033;
+  color: #f0f6ff;
+  --gold: #99cbff;
+}
+
+#surface.F {
+  grid-template-columns: 64% 36%;
+  background: #e8efdc;
+  color: var(--ink);
+}
+
+:is(.C, .F) #stage-host {
+  padding: clamp(8px, 1vmin, 14px);
+}
+
+:is(.C, .F) #window {
+  border-radius: 12px;
+}
+
+:is(.C, .F) #today {
+  grid-template-rows: 58fr 42fr;
+  gap: 0;
+}
+
+:is(.C, .F) #calendar {
+  display: block;
+  text-align: center;
+}
+
+:is(.C, .F) .date {
+  display: block;
+  font-size: clamp(13px, 1.45vmin, 20px);
+}
+
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  font-size: clamp(12px, 1.3vmin, 18px);
+  line-height: clamp(20px, 2.4vmin, 34px);
+  margin: 4px auto;
+}
+
+.selected {
+  background: #9acfe4;
+  border-radius: 8px;
+  color: #112033;
+  font-weight: 600;
+}
+
+:is(.C, .F) .detail {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: clamp(12px, 1.2vmin, 16px);
+  gap: 6px 10px;
+  padding: 0;
+  border: 0;
+}
+
+:is(.C, .F) .detail b {
+  font-size: clamp(13px, 1.3vmin, 17px);
+}
+
+:is(.C, .F) .yi {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* Themes A & D (Clean Edge Scrims — no muddy 84% dark wash, no QR truncation) */
+#surface.A,
+#surface.D {
+  display: block;
+  color: #ffffff;
+  background: #0d141a;
+}
+
+.A #stage-host {
+  position: absolute;
+  width: auto !important;
+  height: auto !important;
+  inset: 0;
+}
+
+.D #stage-host {
+  position: absolute;
+  width: auto !important;
+  height: auto !important;
+  inset: 0 0 18% 0;
+}
+
+#surface.D.no-events #stage-host {
+  inset: 0;
+}
+
+:is(.A, .D) #today {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  padding: clamp(20px, 3vmin, 38px) clamp(24px, 3.4vmin, 48px) clamp(20vh, 21vh, 22vh);
+  background: linear-gradient(
+    to bottom,
+    rgba(9, 20, 34, 0.45) 0%,
+    transparent 18%,
+    transparent 72%,
+    rgba(7, 18, 28, 0.65) 100%
+  );
+}
+
+#surface:is(.A, .D).no-events #today {
+  padding-bottom: clamp(22px, 3.2vmin, 40px);
+}
+
+:is(.A, .D) #calendar,
+:is(.A, .D) #weather {
+  background: none;
+  padding: 0;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+:is(.A, .D) #calendar {
+  flex-direction: column;
+  gap: 6px;
+}
+
+:is(.A, .D) .date,
+:is(.A, .D) .detail {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  border: 0;
+  padding: 0;
+  align-items: baseline;
+  font-size: clamp(14px, 1.65vmin, 22px);
+}
+
+:is(.A, .D) .date strong {
+  font-size: clamp(36px, 5.4vmin, 72px);
+}
+
+:is(.A, .D) time {
+  font-size: clamp(42px, 6vmin, 84px) !important;
+  font-weight: 300;
+}
+
+:is(.A, .D) .week {
+  display: none;
+}
+
+:is(.A, .D) #weather {
+  position: absolute;
+  right: clamp(24px, 3.4vmin, 48px);
+  top: clamp(20px, 3vmin, 38px);
+  align-items: flex-end;
+  gap: 4px;
+}
+
+:is(.A, .D) .temp {
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+:is(.A, .D) .metrics {
+  font-size: clamp(12px, 1.25vmin, 15px);
+  opacity: 0.85;
+}
+
+:is(.A, .D) #upcoming {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 17%;
+  min-height: 104px;
+  background: rgba(8, 18, 26, 0.62);
+  backdrop-filter: blur(12px);
+}
+
+.D #upcoming {
+  background: #fffdf5;
+  color: #283a35;
+  height: 18%;
+}
+
+.dry #calendar {
+  grid-row: 1 / -1;
+  grid-column: 1 / -1;
+}
+
+#surface.H.dry #calendar {
+  flex-direction: row;
+  justify-content: space-evenly;
+  align-items: center;
+}
+
+#surface.H.dry .date strong {
+  font-size: clamp(88px, 20vmin, 220px);
+}
+
+#surface.H.dry time {
+  font-size: clamp(36px, 6vmin, 82px) !important;
+}
+
+/* ===== Portrait Responsive Adaptation for Classic Themes A–G & H ===== */
+@media (max-aspect-ratio: 9 / 10) {
+  #surface:is(.B, .C, .E, .F, .G) {
+    grid-template: 62fr 23fr 15fr / 1fr;
+  }
+
+  #surface:is(.B, .C, .E, .F, .G).no-events {
+    grid-template: 72fr 28fr / 1fr;
+  }
+
+  .E #stage-host,
+  .C #stage-host,
+  #surface:is(.B, .F, .G) #stage-host {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .E #window {
+    border-radius: 0;
+  }
+
+  #surface:is(.B, .C, .E, .F, .G) #today {
+    grid-row: 2;
+    grid-column: 1;
+    grid-template: 1fr / 1fr 1fr;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  #surface:is(.B, .C, .E, .F, .G) #calendar,
+  #surface:is(.B, .C, .E, .F, .G) #weather {
+    padding: 10px 12px;
+  }
+
+  #surface:is(.B, .E) #weather {
+    border-top: 0;
+    border-left: 1px solid #8fa49e66;
+  }
+
+  #surface:is(.B, .C, .E, .F, .G) .week {
+    display: none;
+  }
+
+  #surface:is(.B, .C, .E, .F, .G) .month {
+    display: none;
+  }
+
+  #surface:is(.B, .C, .E, .F, .G) #upcoming {
+    grid-row: 3;
+    grid-column: 1;
+    gap: 12px;
+    padding: 8px 14px;
+  }
+
+  #surface:is(.B, .C, .E, .F, .G) .cover-bottom {
+    padding-bottom: calc(38vh + 8px);
+  }
+
+  #surface.H #today {
+    grid-template: 1fr 1fr / 1fr;
+    padding: 20px;
+    gap: 16px;
+  }
+
+  #surface:is(.A, .D) #weather {
+    top: auto;
+    bottom: 20vh;
+    right: 18px;
+  }
+
+  #surface:is(.A, .D).no-events #weather {
+    bottom: 18px;
+  }
+}

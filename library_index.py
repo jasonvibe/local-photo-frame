@@ -1,12 +1,15 @@
 """SQLite-backed incremental photo library index for local and external drives."""
 from __future__ import annotations
 
+from collections import deque
 import logging
 import os
+import random
 import shutil
 import sqlite3
 import threading
 import time
+from datetime import date
 from pathlib import Path
 from typing import Iterable
 
@@ -98,19 +101,69 @@ def resolve_safe_path(root: Path, rel_path: str) -> Path | None:
         return None
 
 
-def read_image_ratio(path: Path) -> float | None:
-    """Read image aspect ratio from header metadata without full pixel decode."""
+def _parse_exif_date(raw) -> str | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    text = raw.strip().replace('\x00', '')
+    if len(text) < 10:
+        return None
+    candidate = text[:10].replace(':', '-').replace('/', '-')
+    try:
+        parsed = date.fromisoformat(candidate)
+    except ValueError:
+        return None
+    if not (1970 <= parsed.year <= 2099):
+        return None
+    return parsed.isoformat()
+
+
+def _clean_camera_name(make, model) -> str | None:
+    model_str = str(model).strip().replace('\x00', '') if model else ''
+    make_str = str(make).strip().replace('\x00', '') if make else ''
+    if not model_str:
+        return None
+    if make_str and make_str.lower() not in model_str.lower() and not model_str.lower().startswith(('iphone', 'ipad', 'pixel')):
+        combined = f'{make_str} {model_str}'
+    else:
+        combined = model_str
+    return combined[:40].strip() or None
+
+
+def read_image_metadata(path: Path) -> tuple[float | None, str | None, str | None]:
+    """Read aspect ratio, EXIF capture date, and camera model from header without pixel decode."""
     try:
         with Image.open(path) as source:
             width, height = source.size
             if width <= 0 or height <= 0:
-                return None
+                return None, None, None
             exif = source.getexif()
             if exif and exif.get(274, 1) in (5, 6, 7, 8):
                 width, height = height, width
-            return width / height
+            ratio = width / height
+            taken_at = None
+            camera = None
+            if exif:
+                try:
+                    exif_ifd = exif.get_ifd(0x8769)
+                except Exception:
+                    exif_ifd = None
+                raw_date = (
+                    (exif_ifd.get(36867) if isinstance(exif_ifd, dict) else None)
+                    or (exif_ifd.get(36868) if isinstance(exif_ifd, dict) else None)
+                    or exif.get(36867)
+                    or exif.get(306)
+                )
+                taken_at = _parse_exif_date(raw_date)
+                camera = _clean_camera_name(exif.get(271), exif.get(272))
+            return ratio, taken_at, camera
     except (OSError, ValueError, Image.DecompressionBombError):
-        return None
+        return None, None, None
+
+
+def read_image_ratio(path: Path) -> float | None:
+    """Read image aspect ratio from header metadata without full pixel decode."""
+    ratio, _, _ = read_image_metadata(path)
+    return ratio
 
 
 def move_to_recycle(source: Path, recycle_dir: Path, rel_path: str) -> Path:
@@ -140,6 +193,7 @@ class PhotoLibrary:
         self._last_scan_mono = 0.0
         self._last_root_key = ''
         self._db_initialized_path: Path | None = None
+        self._recent_sampled: deque[str] = deque(maxlen=1000)
 
     def root(self) -> Path:
         return Path(self._root_getter())
@@ -183,7 +237,10 @@ class PhotoLibrary:
                     mtime_ns INTEGER NOT NULL,
                     size INTEGER NOT NULL,
                     ratio REAL,
-                    scan_gen INTEGER NOT NULL
+                    scan_gen INTEGER NOT NULL,
+                    taken_at TEXT,
+                    camera TEXT,
+                    meta_checked INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS idx_photos_folder_mtime
                     ON photos(folder, mtime_ns DESC, rel_path DESC);
@@ -197,6 +254,13 @@ class PhotoLibrary:
                 );
                 """
             )
+            existing_cols = {row['name'] for row in conn.execute('PRAGMA table_info(photos)')}
+            if 'taken_at' not in existing_cols:
+                conn.execute('ALTER TABLE photos ADD COLUMN taken_at TEXT')
+            if 'camera' not in existing_cols:
+                conn.execute('ALTER TABLE photos ADD COLUMN camera TEXT')
+            if 'meta_checked' not in existing_cols:
+                conn.execute('ALTER TABLE photos ADD COLUMN meta_checked INTEGER NOT NULL DEFAULT 0')
             conn.commit()
             self._db_initialized_path = path
 
@@ -322,7 +386,7 @@ class PhotoLibrary:
                     yield (rel, folder, rel.lower(), st.st_mtime_ns, st.st_size)
 
     def sync(self, force: bool = False) -> bool:
-        """Run incremental disk -> SQLite synchronization."""
+        """Run incremental disk -> SQLite synchronization with zero-write idle fast path."""
         root = self.root()
         if not self.is_online():
             return False
@@ -342,42 +406,85 @@ class PhotoLibrary:
 
             self._scanning = True
             try:
+                disk_files: dict[str, tuple[str, str, int, int]] = {}
+                for rel, folder, name_lower, mtime_ns, size in self._iter_disk_files(root):
+                    disk_files[rel] = (folder, name_lower, mtime_ns, size)
+
                 with self._connect() as conn:
                     meta = self._get_meta(conn)
-                    if meta.get('root_path', '') != root_str:
+                    root_changed = meta.get('root_path', '') != root_str
+                    initialized = bool(meta.get('last_scan_at')) and not root_changed
+
+                    if root_changed:
+                        existing: dict[str, tuple[int, int]] = {}
+                    else:
+                        existing = {
+                            row['rel_path']: (row['mtime_ns'], row['size'])
+                            for row in conn.execute('SELECT rel_path, mtime_ns, size FROM photos')
+                        }
+
+                    changed_rows: list[tuple] = []
+                    for rel, (folder, name_lower, mtime_ns, size) in disk_files.items():
+                        prev = existing.get(rel)
+                        if prev is None or prev[0] != mtime_ns or prev[1] != size:
+                            changed_rows.append((rel, folder, name_lower, mtime_ns, size))
+
+                    removed_paths = [rel for rel in existing if rel not in disk_files]
+                    has_content_change = root_changed or bool(changed_rows) or bool(removed_paths)
+
+                    if initialized and not has_content_change:
+                        # Zero disk changes -> zero SQLite writes, content_version stays stable.
+                        self._last_scan_mono = time.monotonic()
+                        self._last_root_key = root_str
+                        return True
+
+                    if root_changed:
                         conn.execute('DELETE FROM photos')
                         scan_gen = 1
+                        content_version = int(meta.get('content_version', '0') or 0) + 1
                     else:
                         scan_gen = int(meta.get('scan_gen', '0') or 0) + 1
+                        prev_cv = int(meta.get('content_version', meta.get('scan_gen', '0')) or 0)
+                        content_version = prev_cv + 1 if has_content_change else prev_cv
 
-                    batch: list[tuple] = []
-                    count = 0
-                    upsert_sql = (
-                        'INSERT INTO photos(rel_path, folder, name_lower, mtime_ns, size, ratio, scan_gen) '
-                        'VALUES (?, ?, ?, ?, ?, NULL, ?) '
-                        'ON CONFLICT(rel_path) DO UPDATE SET '
-                        'folder=excluded.folder, name_lower=excluded.name_lower, '
-                        'mtime_ns=excluded.mtime_ns, size=excluded.size, '
-                        'ratio=CASE WHEN photos.mtime_ns=excluded.mtime_ns AND photos.size=excluded.size '
-                        'THEN photos.ratio ELSE NULL END, '
-                        'scan_gen=excluded.scan_gen'
-                    )
-                    for rel, folder, name_lower, mtime_ns, size in self._iter_disk_files(root):
-                        batch.append((rel, folder, name_lower, mtime_ns, size, scan_gen))
-                        count += 1
-                        if len(batch) >= 1000:
-                            conn.executemany(upsert_sql, batch)
-                            batch.clear()
-                    if batch:
-                        conn.executemany(upsert_sql, batch)
+                    if changed_rows:
+                        upsert_sql = (
+                            'INSERT INTO photos(rel_path, folder, name_lower, mtime_ns, size, ratio, scan_gen, taken_at, camera, meta_checked) '
+                            'VALUES (?, ?, ?, ?, ?, NULL, ?, NULL, NULL, 0) '
+                            'ON CONFLICT(rel_path) DO UPDATE SET '
+                            'folder=excluded.folder, name_lower=excluded.name_lower, '
+                            'mtime_ns=excluded.mtime_ns, size=excluded.size, '
+                            'ratio=CASE WHEN photos.mtime_ns=excluded.mtime_ns AND photos.size=excluded.size '
+                            'THEN photos.ratio ELSE NULL END, '
+                            'taken_at=CASE WHEN photos.mtime_ns=excluded.mtime_ns AND photos.size=excluded.size '
+                            'THEN photos.taken_at ELSE NULL END, '
+                            'camera=CASE WHEN photos.mtime_ns=excluded.mtime_ns AND photos.size=excluded.size '
+                            'THEN photos.camera ELSE NULL END, '
+                            'meta_checked=CASE WHEN photos.mtime_ns=excluded.mtime_ns AND photos.size=excluded.size '
+                            'THEN photos.meta_checked ELSE 0 END, '
+                            'scan_gen=excluded.scan_gen'
+                        )
+                        for idx in range(0, len(changed_rows), 1000):
+                            chunk = [
+                                (rel, folder, name_lower, mtime_ns, size, scan_gen)
+                                for rel, folder, name_lower, mtime_ns, size in changed_rows[idx : idx + 1000]
+                            ]
+                            conn.executemany(upsert_sql, chunk)
 
-                    conn.execute('DELETE FROM photos WHERE scan_gen != ?', (scan_gen,))
+                    if removed_paths:
+                        for idx in range(0, len(removed_paths), 1000):
+                            conn.executemany(
+                                'DELETE FROM photos WHERE rel_path = ?',
+                                [(p,) for p in removed_paths[idx : idx + 1000]],
+                            )
+
                     self._set_meta(
                         conn,
                         root_path=root_str,
                         scan_gen=scan_gen,
+                        content_version=content_version,
                         last_scan_at=f'{time.time():.3f}',
-                        total_count=count,
+                        total_count=len(disk_files),
                     )
                     conn.commit()
                 self._last_scan_mono = time.monotonic()
@@ -407,8 +514,8 @@ class PhotoLibrary:
 
         threading.Thread(target=_loop, daemon=True, name='photo-library-loop').start()
 
-    def ensure_ready(self) -> bool:
-        """Ensure index is populated; sync inline for small dirs, background for huge dirs."""
+    def ensure_ready(self, *, force_small_check: bool = False) -> bool:
+        """Ensure index is populated; avoid synchronous disk scans on high-frequency display polls."""
         if not self.is_online():
             return False
         root_str = str(self.root().resolve())
@@ -423,9 +530,16 @@ class PhotoLibrary:
             self.sync(force=True)
             return True
 
-        # Small library: always stay synchronously exact (tests & small local folders)
+        # Small library: explicit management queries check disk inline (zero-write when unchanged);
+        # display polling uses periodic background refresh instead of hammering disk/SQLite every 2s.
         if total <= SMALL_LIBRARY_THRESHOLD:
-            self.sync(force=True)
+            if force_small_check:
+                self.sync(force=True)
+            elif (
+                self._last_root_key != root_str
+                or (time.monotonic() - self._last_scan_mono) >= RESCAN_INTERVAL_SECONDS
+            ):
+                self.trigger_background_scan(force=False)
             return True
 
         # Large library: refresh asynchronously when stale
@@ -447,16 +561,23 @@ class PhotoLibrary:
         with self._connect() as conn:
             meta = self._get_meta(conn)
             scan_gen = int(meta.get('scan_gen', '1') or 1)
+            content_version = int(meta.get('content_version', meta.get('scan_gen', '0')) or 0) + 1
             conn.execute(
-                'INSERT INTO photos(rel_path, folder, name_lower, mtime_ns, size, ratio, scan_gen) '
-                'VALUES (?, ?, ?, ?, ?, NULL, ?) '
+                'INSERT INTO photos(rel_path, folder, name_lower, mtime_ns, size, ratio, scan_gen, taken_at, camera, meta_checked) '
+                'VALUES (?, ?, ?, ?, ?, NULL, ?, NULL, NULL, 0) '
                 'ON CONFLICT(rel_path) DO UPDATE SET '
                 'folder=excluded.folder, name_lower=excluded.name_lower, '
-                'mtime_ns=excluded.mtime_ns, size=excluded.size, ratio=NULL, scan_gen=excluded.scan_gen',
+                'mtime_ns=excluded.mtime_ns, size=excluded.size, ratio=NULL, '
+                'taken_at=NULL, camera=NULL, meta_checked=0, scan_gen=excluded.scan_gen',
                 (clean, top_folder(clean), clean.lower(), st.st_mtime_ns, st.st_size, scan_gen),
             )
             total = conn.execute('SELECT COUNT(*) FROM photos').fetchone()[0]
-            self._set_meta(conn, root_path=str(self.root().resolve()), total_count=total)
+            self._set_meta(
+                conn,
+                root_path=str(self.root().resolve()),
+                total_count=total,
+                content_version=content_version,
+            )
             conn.commit()
 
     def unregister_files(self, rel_paths: Iterable[str]) -> None:
@@ -464,9 +585,11 @@ class PhotoLibrary:
         if not cleaned:
             return
         with self._connect() as conn:
+            meta = self._get_meta(conn)
+            content_version = int(meta.get('content_version', meta.get('scan_gen', '0')) or 0) + 1
             conn.executemany('DELETE FROM photos WHERE rel_path = ?', [(p,) for p in cleaned])
             total = conn.execute('SELECT COUNT(*) FROM photos').fetchone()[0]
-            self._set_meta(conn, total_count=total)
+            self._set_meta(conn, total_count=total, content_version=content_version)
             conn.commit()
 
     def _filter_clause(self, flt: dict) -> tuple[str, list]:
@@ -482,47 +605,170 @@ class PhotoLibrary:
         placeholders = ','.join('?' for _ in excluded)
         return f'folder NOT IN ({placeholders})', list(excluded)
 
-    def _resolve_missing_ratios(self, rows: list[sqlite3.Row]) -> list[dict]:
+    def _resolve_missing_ratios(self, rows: list[sqlite3.Row], *, include_meta: bool = False) -> list[dict]:
         root = self.root()
-        updates: list[tuple[float, str]] = []
+        updates: list[tuple] = []
         missing_paths: list[str] = []
         items: list[dict] = []
 
         for row in rows:
             rel = row['rel_path']
             ratio = row['ratio']
-            if ratio is None:
+            taken_at = row['taken_at']
+            camera = row['camera']
+            meta_checked = int(row['meta_checked'] or 0)
+            need_probe = ratio is None or (include_meta and meta_checked == 0)
+            if need_probe:
                 full = resolve_safe_path(root, rel)
                 if full is None:
                     missing_paths.append(rel)
                     continue
-                ratio = read_image_ratio(full)
-                if ratio is None:
-                    updates.append((-1.0, rel))
+                probed_ratio, probed_taken, probed_camera = read_image_metadata(full)
+                if probed_ratio is None:
+                    updates.append((-1.0, None, None, 1, rel))
                     continue
-                updates.append((ratio, rel))
+                ratio = probed_ratio
+                taken_at = probed_taken
+                camera = probed_camera
+                updates.append((ratio, taken_at, camera, 1, rel))
             if ratio and ratio > 0:
-                items.append({'name': rel, 'r': ratio})
+                if include_meta:
+                    entry = {
+                        'name': rel,
+                        'r': ratio,
+                        'v': row['mtime_ns'],
+                        'folder': row['folder'] or '',
+                    }
+                    if taken_at:
+                        entry['taken_at'] = taken_at
+                    if camera:
+                        entry['camera'] = camera
+                    items.append(entry)
+                else:
+                    items.append({'name': rel, 'r': ratio})
 
         if updates or missing_paths:
             with self._connect() as conn:
                 if updates:
-                    conn.executemany('UPDATE photos SET ratio = ? WHERE rel_path = ?', updates)
+                    conn.executemany(
+                        'UPDATE photos SET ratio = ?, taken_at = ?, camera = ?, meta_checked = ? WHERE rel_path = ?',
+                        updates,
+                    )
                 if missing_paths:
                     conn.executemany('DELETE FROM photos WHERE rel_path = ?', [(p,) for p in missing_paths])
                 conn.commit()
         return items
 
-    def playlist_batch(self, sample_size: int = DEFAULT_SAMPLE_SIZE) -> dict:
-        if not self.ensure_ready():
+    def _sample_large_rows(
+        self,
+        conn: sqlite3.Connection,
+        where_excl: str,
+        params: list,
+        target_count: int,
+    ) -> list[sqlite3.Row]:
+        """Fast rowid-based random sampling without full-table ORDER BY RANDOM()."""
+        select_cols = 'rel_path, folder, mtime_ns, ratio, taken_at, camera, meta_checked'
+        bounds = conn.execute('SELECT MIN(rowid) AS lo, MAX(rowid) AS hi FROM photos').fetchone()
+        lo = bounds['lo'] if bounds else None
+        hi = bounds['hi'] if bounds else None
+        if lo is None or hi is None:
+            return []
+
+        want = target_count + 24
+        seen_paths: set[str] = set()
+        recent_set = set(self._recent_sampled)
+        fresh: list[sqlite3.Row] = []
+        fallback: list[sqlite3.Row] = []
+
+        # Probe up to 6 random rowid windows (O(window) using primary rowid B-tree)
+        span = max(1, hi - lo + 1)
+        chunk_size = max(16, (want // 4) + 8)
+        for _ in range(8):
+            if len(fresh) >= want:
+                break
+            pivot = random.randint(lo, hi)
+            batch = conn.execute(
+                f'SELECT {select_cols} FROM photos WHERE rowid >= ? AND {where_excl} AND (ratio IS NULL OR ratio > 0) '
+                'ORDER BY rowid ASC LIMIT ?',
+                [pivot, *params, chunk_size],
+            ).fetchall()
+            for row in batch:
+                rel = row['rel_path']
+                if rel in seen_paths:
+                    continue
+                seen_paths.add(rel)
+                if rel in recent_set:
+                    fallback.append(row)
+                else:
+                    fresh.append(row)
+            if span <= chunk_size:
+                break
+
+        # If filter is very selective and window probes came up short, sample matching rowids directly
+        if len(fresh) + len(fallback) < target_count:
+            all_ids = [
+                r[0]
+                for r in conn.execute(
+                    f'SELECT rowid FROM photos WHERE {where_excl} AND (ratio IS NULL OR ratio > 0)',
+                    params,
+                ).fetchall()
+            ]
+            if all_ids:
+                k = min(len(all_ids), want)
+                chosen_ids = random.sample(all_ids, k)
+                placeholders = ','.join('?' for _ in chosen_ids)
+                rows = conn.execute(
+                    f'SELECT {select_cols} FROM photos WHERE rowid IN ({placeholders})',
+                    chosen_ids,
+                ).fetchall()
+                for row in rows:
+                    rel = row['rel_path']
+                    if rel in seen_paths:
+                        continue
+                    seen_paths.add(rel)
+                    if rel in recent_set:
+                        fallback.append(row)
+                    else:
+                        fresh.append(row)
+
+        random.shuffle(fresh)
+        random.shuffle(fallback)
+        combined = (fresh + fallback)[:want]
+        return combined
+
+    def _content_version_str(self, meta: dict[str, str], flt: dict, total_enabled: int) -> str:
+        cv = meta.get('content_version', meta.get('scan_gen', '0'))
+        return f'{cv}:{flt["version"]}:{total_enabled}'
+
+    def display_state_info(self) -> dict:
+        """Lightweight read-only version probe for /api/display-state."""
+        if not self.ensure_ready(force_small_check=False):
+            return {'online': False, 'content_version': 'offline', 'sampled': False, 'total': 0}
+        flt = self.read_filter()
+        where_excl, params = self._filter_clause(flt)
+        with self._connect() as conn:
+            meta = self._get_meta(conn)
+            total_enabled = conn.execute(
+                f'SELECT COUNT(*) FROM photos WHERE {where_excl} AND (ratio IS NULL OR ratio > 0)',
+                params,
+            ).fetchone()[0]
+        return {
+            'online': True,
+            'content_version': self._content_version_str(meta, flt, total_enabled),
+            'sampled': total_enabled > SMALL_LIBRARY_THRESHOLD,
+            'total': total_enabled,
+        }
+
+    def playlist_batch(self, sample_size: int = DEFAULT_SAMPLE_SIZE, *, include_meta: bool = False) -> dict:
+        if not self.ensure_ready(force_small_check=False):
             return {'items': [], 'total': 0, 'version': 'offline', 'online': False, 'sampled': False}
 
         flt = self.read_filter()
         where_excl, params = self._filter_clause(flt)
+        select_cols = 'rel_path, folder, mtime_ns, ratio, taken_at, camera, meta_checked'
 
         with self._connect() as conn:
             meta = self._get_meta(conn)
-            scan_gen = meta.get('scan_gen', '0')
             total_enabled = conn.execute(
                 f'SELECT COUNT(*) FROM photos WHERE {where_excl} AND (ratio IS NULL OR ratio > 0)',
                 params,
@@ -533,22 +779,23 @@ class PhotoLibrary:
                 sampled = False
             elif total_enabled <= SMALL_LIBRARY_THRESHOLD:
                 rows = conn.execute(
-                    f'SELECT rel_path, ratio FROM photos WHERE {where_excl} AND (ratio IS NULL OR ratio > 0) ORDER BY rel_path',
+                    f'SELECT {select_cols} FROM photos WHERE {where_excl} AND (ratio IS NULL OR ratio > 0) ORDER BY rel_path',
                     params,
                 ).fetchall()
                 sampled = False
             else:
                 limit = max(20, min(int(sample_size or DEFAULT_SAMPLE_SIZE), 300))
-                rows = conn.execute(
-                    f'SELECT rel_path, ratio FROM photos WHERE {where_excl} AND (ratio IS NULL OR ratio > 0) ORDER BY RANDOM() LIMIT ?',
-                    [*params, limit + 16],
-                ).fetchall()
+                rows = self._sample_large_rows(conn, where_excl, params, limit)
                 sampled = True
 
-        items = self._resolve_missing_ratios(rows)
-        if sampled and len(items) > sample_size:
-            items = items[:sample_size]
-        version = f'{scan_gen}:{flt["version"]}:{total_enabled}'
+        items = self._resolve_missing_ratios(rows, include_meta=include_meta)
+        if sampled:
+            requested = max(1, min(int(sample_size or DEFAULT_SAMPLE_SIZE), 300))
+            if len(items) > requested:
+                items = items[:requested]
+            for item in items:
+                self._recent_sampled.append(item['name'])
+        version = self._content_version_str(meta, flt, total_enabled)
         return {
             'items': items,
             'total': total_enabled,
@@ -558,7 +805,7 @@ class PhotoLibrary:
         }
 
     def folders_summary(self) -> dict:
-        online = self.ensure_ready()
+        online = self.ensure_ready(force_small_check=True)
         flt = self.read_filter()
         mode = flt['mode']
         excluded_set = set(flt['excluded_folders'])
@@ -567,13 +814,13 @@ class PhotoLibrary:
         total = 0
         enabled_total = 0
         last_scan_at = 0.0
-        scan_gen = 0
+        content_version = '0'
 
         if online:
             with self._connect() as conn:
                 meta = self._get_meta(conn)
                 last_scan_at = float(meta.get('last_scan_at', '0') or 0)
-                scan_gen = int(meta.get('scan_gen', '0') or 0)
+                content_version = meta.get('content_version', meta.get('scan_gen', '0'))
                 rows = conn.execute(
                     'SELECT folder, COUNT(*) AS cnt FROM photos WHERE ratio IS NULL OR ratio > 0 GROUP BY folder'
                 ).fetchall()
@@ -603,7 +850,7 @@ class PhotoLibrary:
             'enabled_total': enabled_total,
             'scanning': self._scanning,
             'last_scan_at': int(last_scan_at),
-            'version': f'{scan_gen}:{flt["version"]}:{enabled_total}',
+            'version': f'{content_version}:{flt["version"]}:{enabled_total}',
             'filter_version': flt['version'],
             'filter_mode': mode,
             'included_folders': flt['included_folders'],

@@ -15,12 +15,13 @@
 <form id="appearance">
 <div class="choices">
 <label>显示模式<select name="mode"><option value="mixed">相册台历</option><option value="photo">纯相册</option><option value="calendar">纯台历</option></select></label>
-<label>相册台历主题<select name="theme"><option value="G">青山 · 金绿双卡</option><option value="A">晴海 · 沉浸</option><option value="B">松纸 · 纸历</option><option value="C">月夜 · 月历</option><option value="D">晚风 · 底栏</option><option value="E">晨光 · 双页</option><option value="F">苔绿 · 月历</option><option value="I">岭南花砖</option><option value="J">光影胶卷</option><option value="K">远山晴岚</option><option value="L">橘子汽水</option><option value="M">瑞士红钟</option></select></label>
+<label>相册台历主题<select name="theme"><option value="V">画刊 · 沉浸封面（推荐）</option><option value="W">策展 · 艺术装裱</option><option value="X">剧照 · 电影宽屏</option><option value="G">青山 · 金绿双卡</option><option value="A">晴海 · 沉浸</option><option value="B">松纸 · 纸历</option><option value="C">月夜 · 月历</option><option value="D">晚风 · 底栏</option><option value="E">晨光 · 双页</option><option value="F">苔绿 · 月历</option><option value="I">岭南花砖</option><option value="J">光影胶卷</option><option value="K">远山晴岚</option><option value="L">橘子汽水</option><option value="M">瑞士红钟</option></select></label>
 <label>照片组合<select name="layout"><option value="auto">智能拼图</option><option value="single">单张</option><option value="portrait">3:4 单张窗口</option></select></label>
 <label>照片填充<select name="fit"><option value="cover">填满并裁边</option><option value="contain">完整显示</option></select></label>
+<label>二维码展示<select name="qr_mode"><option value="subtle">角落低调小码</option><option value="touch">仅触屏呼出</option><option value="hidden">完全隐藏</option></select></label>
 <label>天气城市<select name="city"></select></label></div>
 <div class="choices flags">
-{% for key,label in [('weather','天气'),('lunar','农历生肖'),('almanac','黄历宜忌'),('festival','节日节气'),('birthday','生日'),('event','事件提醒')] %}
+{% for key,label in [('board','家庭留言板'),('caption','照片拍摄图注'),('motion','柔和呼吸动效'),('weather','天气'),('lunar','农历生肖'),('almanac','黄历宜忌'),('festival','节日节气'),('birthday','生日'),('event','事件提醒')] %}
 <label><input type="checkbox" name="{{key}}">{{label}}</label>
 {% endfor %}
 </div>
@@ -31,4 +32,4 @@
 <button class="save" disabled>保存并应用到屏幕</button>
 <p role="status" id="applied"></p>
 </form></details>
-<script defer src="/static/controls.js"></script>
+<script defer src="/static/controls.js?v={{ asset_version|default('1') }}"></script>

@@ -17,10 +17,14 @@ def client(tmp_path,monkeypatch):
 def test_settings_sync_and_migration(client):
     response = client.get('/api/frame').json
     config = response['config']
-    assert config['city']=='中山南头' and config['theme']=='G'
+    assert config['city']=='中山南头' and config['theme']=='V'
+    assert config['board'] is True and config['caption'] is True and config['motion'] is True and config['qr_mode']=='subtle'
     assert client.post('/api/frame',json={**config,'theme':'invalid'}).status_code==400
-    new = client.post('/api/frame',json={**config,'mode':'calendar','theme':'A'}).json
-    assert new['config']['version']==1
+    assert client.post('/api/frame',json={**config,'qr_mode':'invalid'}).status_code==400
+    # Legacy client omitting optional keys still succeeds and preserves defaults
+    legacy_payload = {k: v for k, v in config.items() if k not in ('board', 'caption', 'motion', 'qr_mode')}
+    new = client.post('/api/frame',json={**legacy_payload,'mode':'calendar','theme':'A'}).json
+    assert new['config']['version']==1 and new['config']['board'] is True
     assert client.post('/api/frame',json=config).status_code==409
     assert client.post('/api/frame/seen',json={'version':1},environ_overrides={'REMOTE_ADDR':'192.168.1.2'}).status_code==403
     client.post('/api/frame/seen',json={'version':1})
@@ -59,7 +63,7 @@ def test_qr_for_separate_management(client,monkeypatch):
             assert app.management_url()=='http://192.168.1.6:4567/upload'
 
 
-@pytest.mark.parametrize("theme", list("ABCDEFGIJKLM"))
+@pytest.mark.parametrize("theme", list("ABCDEFGIJKLMVWX"))
 def test_mobile_theme_roundtrip(client, theme):
     assert f'value="{theme}"' in client.get('/upload').text
     config = client.get('/api/frame').json['config']

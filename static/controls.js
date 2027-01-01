@@ -25,7 +25,7 @@ document.querySelector('#new-entry').onclick=()=>add();
 function report(data){
  const {screen,config:c}=data;
  const t=new Date(screen.at*1000);
- status.textContent='v'+c.version+' · '+(c.version!==config.version?'请刷新页面':!screen.at||Date.now()-t>35000?'等待屏幕连接':screen.version!==c.version?'待同步':'已同步 '+t.toLocaleTimeString());
+ status.textContent='v'+c.version+' · '+(c.version!==config.version?'请刷新页面':!screen.at||Date.now()-t>95000?'等待屏幕连接':screen.version!==c.version?'待同步':'已同步 '+t.toLocaleTimeString());
 }
 async function poll(){
  try{

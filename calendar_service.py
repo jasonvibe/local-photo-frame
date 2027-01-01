@@ -21,11 +21,15 @@ CITIES = {'中山南头':'22.722,113.293','深圳':'22.55,114.05','广州':'23.1
           '珠海':'22.27,113.58','惠州':'23.11,114.42','中山':'22.52,113.39','香港':'22.32,114.17',
           '北京':'39.90,116.41','上海':'31.23,121.47','成都':'30.57,104.07','杭州':'30.27,120.15',
           '武汉':'30.59,114.31','南京':'32.06,118.80','重庆':'29.56,106.55','长沙':'28.23,112.94'}
-DEFAULT = dict(theme='G', mode='mixed', layout='auto', fit='cover', city='中山南头',
+DEFAULT = dict(theme='V', mode='mixed', layout='auto', fit='cover', city='中山南头',
                weather=True, lunar=True, almanac=True, festival=True, birthday=True,
-               event=True, entries=[], version=0)
-CHOICES = dict(theme=list('ABCDEFGIJKLM'), mode=['mixed','photo','calendar'],
-               layout=['auto','single','portrait'],fit=['cover','contain'],city=list(CITIES))
+               event=True, board=True, caption=True, motion=True, qr_mode='subtle',
+               entries=[], version=0)
+CHOICES = dict(theme=list('ABCDEFGIJKLMVWX'), mode=['mixed','photo','calendar'],
+               layout=['auto','single','portrait'],fit=['cover','contain'],city=list(CITIES),
+               qr_mode=['subtle','touch','hidden'])
+OPTIONAL_KEYS = {'board', 'caption', 'motion', 'qr_mode'}
+WEATHER_RETRY_COOLDOWN = 30
 lock = threading.Lock()
 
 
@@ -41,19 +45,28 @@ def prefs():
     return {**DEFAULT, **read('preferences.json')}
 
 
-def validate(data):
+def validate(data, fallback=None):
     if not isinstance(data, dict):
         abort(400)
+    base = fallback if isinstance(fallback, dict) else DEFAULT
     result = {}
     for k, choices in CHOICES.items():
-        if data.get(k) not in choices:
+        if k in OPTIONAL_KEYS and k not in data:
+            val = base.get(k, DEFAULT[k])
+        else:
+            val = data.get(k)
+        if val not in choices:
             abort(400)
-        result[k] = data[k]
+        result[k] = val
     for k, v in DEFAULT.items():
         if type(v) is bool:
-            if type(data.get(k)) is not bool:
-                abort(400)
-            result[k] = data[k]
+            if k in OPTIONAL_KEYS and k not in data:
+                val = bool(base.get(k, v))
+            else:
+                val = data.get(k)
+                if type(val) is not bool:
+                    abort(400)
+            result[k] = val
     rows = data.get('entries')
     if not isinstance(rows, list) or len(rows)>200:
         abort(400)
@@ -80,14 +93,16 @@ def validate(data):
 def preferences():
     if request.method == 'POST':
         data = request.get_json(silent=True)
-        value = validate(data)
         with lock:
             old = prefs()
+            value = validate(data, fallback=old)
             if old['version'] != data.get('version'):
                 return jsonify(message='配置已更新，请刷新后重试'),409
             value['version'] = old['version']+1
             save('preferences.json',value)
-    return jsonify(config=prefs(),cities=list(CITIES),screen=read('screen.json'))
+    response = jsonify(config=prefs(),cities=list(CITIES),screen=read('screen.json'))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @api.post('/api/frame/seen')
@@ -143,13 +158,14 @@ def next_day(row,today):
                 if d >= today:
                     return d
                 break
-    for year in (today.year,today.year+1):
+    for year in (today.year,today.year+1,today.year+2):
         try:
             target = start.replace(year=year)
         except ValueError:
             target = start.replace(year=year,day=28)
         if target >= today:
             return target
+    return today
 
 
 @api.get('/api/day')
@@ -185,7 +201,7 @@ def weather():
     if now - cached_at < 1800 or not weather_lock.acquire(False):
         return jsonify(cached)
     try:
-        if now-attempts.get(city,0)<120:
+        if now-attempts.get(city,0)<WEATHER_RETRY_COOLDOWN:
             return jsonify(cached)
         attempts[city]=now
         url = (f'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}'

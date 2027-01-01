@@ -1,6 +1,7 @@
 """Unified media transcoding cache pipeline and upload file processor."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
@@ -94,7 +95,7 @@ DISPLAY_PROFILE = TranscodeProfile(
     quality=88,
     background='black',
     draft_mode='jpeg',
-    max_files=250,
+    max_files=500,
     prune_slack=100,
 )
 
@@ -111,6 +112,49 @@ THUMBNAIL_PROFILE = TranscodeProfile(
 )
 
 DEFAULT_LOCK_POOL = KeyLockPool()
+LRU_TOUCH_INTERVAL_SECONDS = 3600.0
+_PRUNE_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix='media-prune')
+_PRUNE_GUARD = threading.Lock()
+_PRUNE_QUEUED: set[Path] = set()
+_PRUNE_FUTURES: list = []
+
+
+def _touch_lru(target: Path) -> None:
+    """Refresh cached file mtime at most once per hour to provide real LRU eviction."""
+    try:
+        mtime = target.stat().st_mtime
+        if (time.time() - mtime) >= LRU_TOUCH_INTERVAL_SECONDS:
+            os.utime(target, None)
+    except OSError:
+        pass
+
+
+def schedule_cache_prune(cache_dir: Path, max_files: int, prune_slack: int = 100) -> None:
+    """Schedule cache directory pruning on a single background worker without blocking requests."""
+    resolved = cache_dir.resolve()
+    with _PRUNE_GUARD:
+        if resolved in _PRUNE_QUEUED:
+            return
+        _PRUNE_QUEUED.add(resolved)
+
+        def _run() -> int:
+            try:
+                return prune_cache_dir(cache_dir, max_files=max_files, prune_slack=prune_slack)
+            finally:
+                with _PRUNE_GUARD:
+                    _PRUNE_QUEUED.discard(resolved)
+
+        future = _PRUNE_EXECUTOR.submit(_run)
+        _PRUNE_FUTURES[:] = [f for f in _PRUNE_FUTURES if not f.done()]
+        _PRUNE_FUTURES.append(future)
+
+
+def wait_for_prune(timeout: float = 5.0) -> None:
+    """Wait for any queued background cache prune tasks (primarily for tests)."""
+    with _PRUNE_GUARD:
+        futures = list(_PRUNE_FUTURES)
+    for future in futures:
+        future.result(timeout=timeout)
 
 
 def prune_cache_dir(cache_dir: Path, max_files: int, prune_slack: int = 100) -> int:
@@ -188,6 +232,8 @@ def ensure_cached_jpeg(
     thumbnails_root: Path,
     profile: TranscodeProfile,
     lock_pool: KeyLockPool | None = None,
+    *,
+    async_prune: bool = False,
 ) -> tuple[Path, str]:
     """Ensure a cached JPEG exists for source under profile and return (cache_dir, filename)."""
     cache_dir = thumbnails_root / profile.subdir if profile.subdir else thumbnails_root
@@ -198,6 +244,7 @@ def ensure_cached_jpeg(
     ).hexdigest()
     target = cache_dir / f'{digest}.jpg'
     if target.exists():
+        _touch_lru(target)
         return cache_dir, target.name
 
     pool = lock_pool or DEFAULT_LOCK_POOL
@@ -213,11 +260,16 @@ def ensure_cached_jpeg(
                         raise
                     pending.unlink(missing_ok=True)
                 if profile.max_files is not None:
-                    prune_cache_dir(cache_dir, max_files=profile.max_files, prune_slack=profile.prune_slack)
+                    if async_prune:
+                        schedule_cache_prune(cache_dir, max_files=profile.max_files, prune_slack=profile.prune_slack)
+                    else:
+                        prune_cache_dir(cache_dir, max_files=profile.max_files, prune_slack=profile.prune_slack)
             except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
                 pending.unlink(missing_ok=True)
                 logger.warning('Failed to render %s (%s): %s', clean_rel, profile.name, exc)
                 raise MediaTranscodeError(str(exc)) from exc
+        else:
+            _touch_lru(target)
     return cache_dir, target.name
 
 
