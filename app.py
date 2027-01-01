@@ -1,19 +1,16 @@
 import base64
-import hashlib
 import io
 import ipaddress
 import json
 import os
 import socket
-import threading
 import time
 from functools import lru_cache
 from pathlib import Path
 
 import qrcode
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory, url_for
-from PIL import Image, ImageOps, UnidentifiedImageError
-from werkzeug.utils import secure_filename
+from PIL import Image
 
 from calendar_service import api
 from display_control import DisplayControl, DisplayScheduler
@@ -27,6 +24,7 @@ from library_index import (
     normalize_rel_path,
     resolve_safe_path,
 )
+import media_service
 import runtime_config
 
 app = Flask(__name__)
@@ -36,7 +34,7 @@ BASE = Path(__file__).resolve().parent
 STORAGE_CONFIG_FILE = BASE / 'frame-data' / 'storage.json'
 SETTINGS_FILE = str(BASE / 'settings.txt')
 THUMBNAILS = BASE / 'thumbnails'
-thumb_lock = threading.Lock()
+media_lock_pool = media_service.KeyLockPool()
 
 
 def _load_storage_defaults():
@@ -177,73 +175,18 @@ def display_schedule_api():
     return response
 
 
-def _prune_heic_cache(cache_dir: Path, max_files: int = 500):
+def _serve_profile(source: Path, clean_rel: str, profile: media_service.TranscodeProfile):
     try:
-        entries = [p for p in cache_dir.iterdir() if p.is_file() and p.suffix == '.jpg']
-        if len(entries) <= max_files + 100:
-            return
-        entries.sort(key=lambda p: p.stat().st_mtime_ns)
-        for stale in entries[: len(entries) - max_files]:
-            stale.unlink(missing_ok=True)
-    except OSError:
-        pass
-
-
-def _serve_heic_as_jpeg(source: Path, clean_rel: str):
-    stat = source.stat()
-    heic_dir = THUMBNAILS / 'heic'
-    heic_dir.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256(f'heic:{clean_rel}:{stat.st_mtime_ns}:{stat.st_size}'.encode()).hexdigest()
-    target = heic_dir / (digest + '.jpg')
-    if not target.exists():
-        with thumb_lock:
-            if not target.exists():
-                pending = heic_dir / (digest + '.pending.jpg')
-                try:
-                    with Image.open(source) as original:
-                        image = ImageOps.exif_transpose(original)
-                        if image.mode != 'RGB':
-                            image = image.convert('RGB')
-                        image.save(pending, 'JPEG', quality=92)
-                    os.replace(pending, target)
-                    _prune_heic_cache(heic_dir)
-                except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
-                    pending.unlink(missing_ok=True)
-                    abort(422)
-    return send_from_directory(str(heic_dir), target.name, max_age=86400, conditional=True)
-
-
-def _serve_display_jpeg(source: Path, clean_rel: str):
-    stat = source.stat()
-    disp_dir = THUMBNAILS / 'display'
-    disp_dir.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256(f'disp:{clean_rel}:{stat.st_mtime_ns}:{stat.st_size}'.encode()).hexdigest()
-    target = disp_dir / (digest + '.jpg')
-    if not target.exists():
-        with thumb_lock:
-            if not target.exists():
-                pending = disp_dir / (digest + '.pending.jpg')
-                try:
-                    with Image.open(source) as original:
-                        if not is_heic_filename(clean_rel) and clean_rel.lower().endswith(('.jpg', '.jpeg')):
-                            original.draft('RGB', (1920, 1920))
-                        image = ImageOps.exif_transpose(original)
-                        if max(image.size) > 1920:
-                            image.thumbnail((1920, 1920), Image.Resampling.LANCZOS)
-                        if image.mode in ('RGBA', 'LA', 'P'):
-                            rgba = image.convert('RGBA')
-                            output = Image.new('RGB', rgba.size, 'black')
-                            output.paste(rgba, mask=rgba.getchannel('A'))
-                            image = output
-                        elif image.mode != 'RGB':
-                            image = image.convert('RGB')
-                        image.save(pending, 'JPEG', quality=88)
-                    os.replace(pending, target)
-                    _prune_heic_cache(disp_dir, max_files=250)
-                except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
-                    pending.unlink(missing_ok=True)
-                    abort(422)
-    return send_from_directory(str(disp_dir), target.name, max_age=86400, conditional=True)
+        cache_dir, target_name = media_service.ensure_cached_jpeg(
+            source,
+            clean_rel,
+            THUMBNAILS,
+            profile,
+            lock_pool=media_lock_pool,
+        )
+    except media_service.MediaTranscodeError:
+        abort(422)
+    return send_from_directory(str(cache_dir), target_name, max_age=profile.max_age, conditional=True)
 
 
 @app.route('/image/<path:filename>')
@@ -253,9 +196,9 @@ def get_image(filename):
     if source is None:
         abort(404)
     if request.args.get('display') == '1' and not clean.lower().endswith('.gif'):
-        return _serve_display_jpeg(source, clean)
+        return _serve_profile(source, clean, media_service.DISPLAY_PROFILE)
     if is_heic_filename(clean):
-        return _serve_heic_as_jpeg(source, clean)
+        return _serve_profile(source, clean, media_service.HEIC_PROFILE)
     return send_from_directory(str(source.parent), source.name, conditional=True)
 
 
@@ -265,84 +208,30 @@ def thumbnail(filename):
     source = valid_path(clean) if clean else None
     if source is None:
         abort(404)
-    THUMBNAILS.mkdir(parents=True, exist_ok=True)
-    stat = source.stat()
-    digest = hashlib.sha256(f'{clean}:{stat.st_mtime_ns}:{stat.st_size}'.encode()).hexdigest()
-    target = THUMBNAILS / (digest + '.jpg')
-    if not target.exists():
-        with thumb_lock:
-            if not target.exists():
-                pending = THUMBNAILS / (digest + '.pending.jpg')
-                try:
-                    with Image.open(source) as original:
-                        if not is_heic_filename(clean):
-                            original.draft('RGB', (480, 480))
-                        image = ImageOps.exif_transpose(original)
-                        image.thumbnail((480, 480), Image.Resampling.LANCZOS)
-                        rgba = image.convert('RGBA')
-                        output = Image.new('RGB', rgba.size, 'white')
-                        output.paste(rgba, mask=rgba.getchannel('A'))
-                        output.save(pending, 'JPEG', quality=83)
-                    os.replace(pending, target)
-                except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
-                    pending.unlink(missing_ok=True)
-                    abort(422)
-    return send_from_directory(str(THUMBNAILS), target.name, max_age=86400, conditional=True)
+    return _serve_profile(source, clean, media_service.THUMBNAIL_PROFILE)
 
 
-@app.route('/upload', methods=['GET', 'POST'])
-def upload_image():
-    settings = read_settings()
-    if request.method == 'GET':
-        return render_template('upload.html', settings=settings, heif_supported=HEIF_SUPPORTED)
-    if 'file' in request.files:
-        if not library.is_online():
-            msg = '照片目录暂不可访问，请检查移动硬盘连接'
-            if wants_json():
-                return jsonify(uploaded=[], errors=[{'name': '', 'message': msg}]), 503
-            return redirect(url_for('upload_image', uploaded=0, failed=1))
-        uploaded, errors = [], []
-        root_dir = Path(IMAGE_DIRECTORY)
-        for file in request.files.getlist('file'):
-            name = file.filename or ''
-            if not allowed_file(name):
-                hint = 'JPG、PNG、GIF 或 HEIC' if library_index.HEIF_SUPPORTED else 'JPG、PNG 或 GIF'
-                errors.append({'name': name, 'message': f'格式暂不支持，请选择 {hint} 照片'})
-                continue
-            safe = secure_filename(name)
-            extension = name.rsplit('.', 1)[1].lower()
-            stem = Path(safe).stem[:100] or 'photo'
-            unique = f'{stem}_{time.time_ns()}.{extension}'
-            temporary = root_dir / (unique + '.pending')
-            try:
-                file.save(temporary)
-                if temporary.stat().st_size > 50 * 1024 * 1024:
-                    raise ValueError('单张照片请小于 50 MB')
-                with Image.open(temporary) as check:
-                    check.verify()
-                if request.form.get('original') != '1' and extension not in ('heic', 'heif'):
-                    with Image.open(temporary) as source:
-                        image = ImageOps.exif_transpose(source)
-                        image.thumbnail((settings['imageWidth'], settings['imageHeight']), Image.Resampling.LANCZOS)
-                        if extension in ('jpg', 'jpeg'):
-                            image = image.convert('RGB')
-                        image.save(
-                            temporary,
-                            format={'jpg': 'JPEG', 'jpeg': 'JPEG', 'png': 'PNG', 'gif': 'GIF'}[extension],
-                        )
-                os.replace(temporary, root_dir / unique)
-                library.register_file(unique)
-                uploaded.append(unique)
-            except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError) as error:
-                errors.append({
-                    'name': name,
-                    'message': str(error) if isinstance(error, ValueError) else '照片无法读取，请换一张或重新导出后上传',
-                })
-            finally:
-                temporary.unlink(missing_ok=True)
+def _handle_file_upload(settings):
+    if not library.is_online():
+        msg = '照片目录暂不可访问，请检查移动硬盘连接'
         if wants_json():
-            return jsonify(uploaded=uploaded, errors=errors), (200 if uploaded else 400)
-        return redirect(url_for('upload_image', uploaded=len(uploaded), failed=len(errors)))
+            return jsonify(uploaded=[], errors=[{'name': '', 'message': msg}]), 503
+        return redirect(url_for('upload_image', uploaded=0, failed=1))
+    uploaded, errors = media_service.save_uploaded_files(
+        request.files.getlist('file'),
+        Path(IMAGE_DIRECTORY),
+        settings,
+        keep_original=(request.form.get('original') == '1'),
+        allowed_file_fn=allowed_file,
+        heif_supported=library_index.HEIF_SUPPORTED,
+        register_fn=library.register_file,
+    )
+    if wants_json():
+        return jsonify(uploaded=uploaded, errors=errors), (200 if uploaded else 400)
+    return redirect(url_for('upload_image', uploaded=len(uploaded), failed=len(errors)))
+
+
+def _handle_settings_update(settings):
     try:
         values = runtime_config.parse_settings_form(request.form, settings)
         write_settings(*values)
@@ -351,6 +240,16 @@ def upload_image():
     if wants_json():
         return jsonify(message='播放设置已保存')
     return redirect(url_for('upload_image', saved=1))
+
+
+@app.route('/upload', methods=['GET', 'POST'])
+def upload_image():
+    settings = read_settings()
+    if request.method == 'GET':
+        return render_template('upload.html', settings=settings, heif_supported=library_index.HEIF_SUPPORTED)
+    if 'file' in request.files:
+        return _handle_file_upload(settings)
+    return _handle_settings_update(settings)
 
 
 def recycle_image(filename):
