@@ -18,11 +18,10 @@ import argparse
 import ctypes
 import gc
 import json
+import logging
 import os
-import sqlite3
 import time
 import urllib.request
-import uuid
 from pathlib import Path
 from typing import Callable
 
@@ -31,6 +30,9 @@ from PIL import Image, ImageOps
 import library_index
 from library_index import is_ignored_name
 import runtime_config
+from storage_utils import atomic_write_json, read_json_dict, sqlite_connection
+
+logger = logging.getLogger(__name__)
 
 ARCFACE_DST = (
     (38.2946, 51.6963),
@@ -54,15 +56,7 @@ MIN_FREE_RAM_MB_FOR_REC = 180
 
 def load_classifier_config(data_dir: Path = DEFAULT_DATA_DIR) -> dict[str, str]:
     """Load target/review folder and prototypes filename from JSON or env vars."""
-    cfg: dict = {}
-    cfg_file = Path(data_dir) / 'classifier-config.json'
-    if cfg_file.is_file():
-        try:
-            loaded = json.loads(cfg_file.read_text(encoding='utf-8-sig'))
-            if isinstance(loaded, dict):
-                cfg = loaded
-        except (OSError, ValueError):
-            cfg = {}
+    cfg = read_json_dict(Path(data_dir) / 'classifier-config.json', default={}, logger=logger)
     return {
         'target_folder': str(os.environ.get('PHOTO_FRAME_TARGET_FOLDER') or cfg.get('target_folder') or DEFAULT_TARGET_FOLDER).strip() or DEFAULT_TARGET_FOLDER,
         'review_folder': str(os.environ.get('PHOTO_FRAME_REVIEW_FOLDER') or cfg.get('review_folder') or DEFAULT_REVIEW_FOLDER).strip() or DEFAULT_REVIEW_FOLDER,
@@ -362,11 +356,8 @@ class AutoClassifierService:
         self.trigger_path = self.data_dir / 'classifier.trigger'
         self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path), timeout=15.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute('PRAGMA busy_timeout = 15000')
-        return conn
+    def _connect(self):
+        return sqlite_connection(self.db_path, timeout=15.0)
 
     def _init_db(self) -> None:
         with self._connect() as conn:
@@ -391,13 +382,7 @@ class AutoClassifierService:
             conn.commit()
 
     def _write_status(self, **fields) -> dict:
-        cur = {}
-        try:
-            loaded = json.loads(self.status_path.read_text(encoding='utf-8'))
-            if isinstance(loaded, dict):
-                cur = loaded
-        except (OSError, ValueError):
-            cur = {}
+        cur = read_json_dict(self.status_path, default={}, logger=logger)
         with self._connect() as conn:
             counts = dict(conn.execute('SELECT status, COUNT(*) FROM seen_files GROUP BY status').fetchall())
             recent = [
@@ -428,12 +413,7 @@ class AutoClassifierService:
                 'recent_moves': recent,
             }
         )
-        tmp = self.data_dir / f'.classifier-status-{uuid.uuid4().hex}.tmp'
-        try:
-            tmp.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding='utf-8')
-            os.replace(tmp, self.status_path)
-        finally:
-            tmp.unlink(missing_ok=True)
+        atomic_write_json(self.status_path, cur, indent=2)
         return cur
 
     def _iter_library_files(self):
@@ -536,8 +516,8 @@ class AutoClassifierService:
             manifest = self.photo_root / '.archive_manifest_auto.jsonl'
             with open(manifest, 'a', encoding='utf-8') as f:
                 f.write(json.dumps(record, ensure_ascii=False) + '\n')
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.warning('Failed to append archive manifest: %s', exc)
 
     def _notify_rescan(self) -> None:
         if not self.rescan_url:

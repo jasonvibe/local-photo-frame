@@ -5,6 +5,7 @@ that the physical LCD is powered off. No SC_MONITORPOWER command is issued.
 """
 import ctypes
 import json
+import logging
 import os
 import re
 import subprocess
@@ -13,6 +14,10 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
+
+from storage_utils import atomic_write_json, read_json_dict
+
+logger = logging.getLogger(__name__)
 
 BASE = Path(__file__).resolve().parent
 DEFAULT_DISPLAY_SCHEDULE = {'enabled': False, 'start': '08:00', 'end': '22:00'}
@@ -306,21 +311,17 @@ class DisplayScheduler:
 
     def _read_config_unlocked(self) -> dict:
         path = self._schedule_path()
+        raw = read_json_dict(path, default=None, logger=logger)
+        if raw is None:
+            return dict(DEFAULT_DISPLAY_SCHEDULE)
         try:
-            raw = json.loads(path.read_text(encoding='utf-8-sig'))
             return validate_schedule(raw)
-        except (OSError, ValueError, TypeError):
+        except (ValueError, TypeError) as exc:
+            logger.warning('Invalid display schedule in %s, using defaults: %s', path, exc)
             return dict(DEFAULT_DISPLAY_SCHEDULE)
 
     def _write_config_unlocked(self, cfg: dict):
-        path = self._schedule_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.parent / f'.{path.name}.{uuid.uuid4().hex}.tmp'
-        try:
-            tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-            os.replace(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
+        atomic_write_json(self._schedule_path(), cfg, indent=2)
 
     def _clear_override_unlocked(self):
         self._override_window = None
@@ -451,8 +452,8 @@ class DisplayScheduler:
         while not self._stop_event.is_set():
             try:
                 self.tick()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning('Display scheduler tick failed: %s', exc)
             self._wakeup.wait(self._poll_interval)
             self._wakeup.clear()
 

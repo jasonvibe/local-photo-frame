@@ -1,17 +1,20 @@
 """SQLite-backed incremental photo library index for local and external drives."""
 from __future__ import annotations
 
-import json
+import logging
 import os
 import shutil
 import sqlite3
 import threading
 import time
-import uuid
 from pathlib import Path
 from typing import Iterable
 
 from PIL import Image
+
+from storage_utils import atomic_write_json, read_json_dict, sqlite_connection
+
+logger = logging.getLogger(__name__)
 
 try:
     import pillow_heif
@@ -131,6 +134,7 @@ class PhotoLibrary:
         self._recycle_getter = recycle_getter
         self._scan_lock = threading.Lock()
         self._filter_lock = threading.Lock()
+        self._init_lock = threading.Lock()
         self._scanning = False
         self._bg_started = False
         self._last_scan_mono = 0.0
@@ -162,12 +166,12 @@ class PhotoLibrary:
         except OSError:
             return False
 
-    def _connect(self) -> sqlite3.Connection:
-        path = self.db_path()
-        conn = sqlite3.connect(str(path), timeout=15.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute('PRAGMA busy_timeout = 15000')
-        if self._db_initialized_path != path:
+    def _ensure_schema(self, path: Path, conn: sqlite3.Connection) -> None:
+        if self._db_initialized_path == path:
+            return
+        with self._init_lock:
+            if self._db_initialized_path == path:
+                return
             conn.execute('PRAGMA journal_mode = WAL')
             conn.execute('PRAGMA synchronous = NORMAL')
             conn.executescript(
@@ -195,28 +199,41 @@ class PhotoLibrary:
             )
             conn.commit()
             self._db_initialized_path = path
-        return conn
+
+    def _connect(self):
+        path = self.db_path()
+        return sqlite_connection(
+            path,
+            timeout=15.0,
+            init_fn=lambda conn: self._ensure_schema(path, conn),
+        )
 
     def read_filter(self) -> dict:
+        default = {'mode': 'exclude', 'excluded_folders': [], 'included_folders': [], 'version': 0}
         path = self.filter_path()
+        data = read_json_dict(path, default=None, logger=logger)
+        if data is None:
+            return default
         try:
-            data = json.loads(path.read_text(encoding='utf-8'))
-            if isinstance(data, dict):
-                mode = data.get('mode')
-                if mode not in ('exclude', 'include'):
-                    mode = 'include' if 'included_folders' in data else 'exclude'
-                excluded = [str(x) for x in data.get('excluded_folders', []) if isinstance(x, str)]
-                included = [str(x) for x in data.get('included_folders', []) if isinstance(x, str)]
-                version = int(data.get('version', 0))
-                return {
-                    'mode': mode,
-                    'excluded_folders': sorted(set(excluded)),
-                    'included_folders': sorted(set(included)),
-                    'version': version,
-                }
-        except (OSError, ValueError, TypeError):
-            pass
-        return {'mode': 'exclude', 'excluded_folders': [], 'included_folders': [], 'version': 0}
+            mode = data.get('mode')
+            if mode not in ('exclude', 'include'):
+                mode = 'include' if 'included_folders' in data else 'exclude'
+            raw_excluded = data.get('excluded_folders', [])
+            raw_included = data.get('included_folders', [])
+            if not isinstance(raw_excluded, list) or not isinstance(raw_included, list):
+                raise TypeError('folder filter lists must be arrays')
+            excluded = [str(x) for x in raw_excluded if isinstance(x, str)]
+            included = [str(x) for x in raw_included if isinstance(x, str)]
+            version = int(data.get('version', 0))
+            return {
+                'mode': mode,
+                'excluded_folders': sorted(set(excluded)),
+                'included_folders': sorted(set(included)),
+                'version': version,
+            }
+        except (ValueError, TypeError) as exc:
+            logger.warning('Invalid filter fields in %s, using defaults: %s', path, exc)
+            return default
 
     def save_filter(
         self,
@@ -242,13 +259,7 @@ class PhotoLibrary:
                     'included_folders': [],
                     'version': current['version'] + 1,
                 }
-            target = self.filter_path()
-            tmp = target.parent / f'.filter-{uuid.uuid4().hex}.tmp'
-            try:
-                tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
-                os.replace(tmp, target)
-            finally:
-                tmp.unlink(missing_ok=True)
+            atomic_write_json(self.filter_path(), payload)
             return payload
 
     def _get_meta(self, conn: sqlite3.Connection) -> dict[str, str]:
@@ -390,8 +401,8 @@ class PhotoLibrary:
             while True:
                 try:
                     self.sync(force=False)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning('Periodic library sync failed: %s', exc)
                 time.sleep(RESCAN_INTERVAL_SECONDS)
 
         threading.Thread(target=_loop, daemon=True, name='photo-library-loop').start()

@@ -1,16 +1,19 @@
 """Shared on-disk preferences and local calendar for the two Surface listeners."""
-import json
-import os
-import threading
-import time
-import uuid
 from datetime import date, timedelta
 from functools import lru_cache
+import json
+import logging
 from pathlib import Path
+import threading
+import time
 from urllib.request import urlopen
 
 from flask import Blueprint, abort, jsonify, request
 from lunar_python import Solar
+
+from storage_utils import atomic_write_json, read_json_dict
+
+logger = logging.getLogger(__name__)
 
 api = Blueprint('calendar', __name__)
 DATA = Path(__file__).resolve().parent / 'frame-data'
@@ -27,20 +30,11 @@ lock = threading.Lock()
 
 
 def read(name):
-    try:
-        return json.loads((DATA/name).read_text(encoding='utf8'))
-    except FileNotFoundError:
-        return {}
+    return read_json_dict(DATA / name, default={}, logger=logger)
 
 
 def save(name, value):
-    DATA.mkdir(exist_ok=True)
-    tmp = DATA / uuid.uuid4().hex
-    try:
-        tmp.write_text(json.dumps(value, ensure_ascii=False), encoding='utf8')
-        os.replace(tmp, DATA/name)
-    finally:
-        tmp.unlink(missing_ok=True)
+    atomic_write_json(DATA / name, value)
 
 
 def prefs():
@@ -85,7 +79,7 @@ def validate(data):
 @api.route('/api/frame', methods=['GET','POST'])
 def preferences():
     if request.method == 'POST':
-        data = request.get_json()
+        data = request.get_json(silent=True)
         value = validate(data)
         with lock:
             old = prefs()
@@ -100,7 +94,10 @@ def preferences():
 def seen():
     if request.remote_addr not in ('127.0.0.1','::1'):
         abort(403)
-    version = request.get_json().get('version')
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or type(data.get('version')) is not int:
+        abort(400)
+    version = data['version']
     if version == prefs()['version']:
         save('screen.json', dict(version=version,at=int(time.time())))
     return '',204
@@ -182,7 +179,10 @@ def weather():
     name = 'weather-'+lat+'-'+lon+'.json'
     cached = read(name)
     now = time.time()
-    if now-cached.get('at',0)<1800 or not weather_lock.acquire(False):
+    cached_at = cached.get('at', 0)
+    if not isinstance(cached_at, (int, float)) or isinstance(cached_at, bool):
+        cached_at = 0
+    if now - cached_at < 1800 or not weather_lock.acquire(False):
         return jsonify(cached)
     try:
         if now-attempts.get(city,0)<120:
@@ -200,8 +200,8 @@ def weather():
                       feel=round(current['apparent_temperature']),humidity=current['relative_humidity_2m'],
                       wind=current['wind_speed_10m'],code=current['weather_code'])
         save(name,cached)
-    except (OSError,KeyError,TypeError,ValueError,IndexError):
-        pass
+    except (OSError,KeyError,TypeError,ValueError,IndexError) as exc:
+        logger.warning('Weather refresh failed for %s: %s', city, exc)
     finally:
         weather_lock.release()
     return jsonify(cached)

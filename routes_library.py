@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
 import logging
 from pathlib import Path
 import time
@@ -14,6 +13,7 @@ import library_index
 from library_index import DEFAULT_SAMPLE_SIZE, PhotoLibrary, is_heic_filename, normalize_rel_path
 import media_service
 import runtime_config
+from storage_utils import read_json_dict
 
 logger = logging.getLogger(__name__)
 
@@ -186,12 +186,8 @@ def register_library_routes(flask_app: Flask, runtime: LibraryRuntime) -> Bluepr
         status_file = runtime.get_data_dir() / 'classifier-status.json'
         if not status_file.is_file():
             return jsonify(available=False, alive=False, state='unavailable')
-        try:
-            data = json.loads(status_file.read_text(encoding='utf-8'))
-            if not isinstance(data, dict):
-                raise ValueError('invalid json')
-        except (OSError, ValueError) as exc:
-            logger.warning('Failed to parse classifier status file %s: %s', status_file, exc)
+        data = read_json_dict(status_file, default=None, logger=logger)
+        if data is None:
             return jsonify(available=False, alive=False, state='unavailable')
         last_check = float(data.get('last_check_at') or 0)
         state = data.get('state', 'unknown')
