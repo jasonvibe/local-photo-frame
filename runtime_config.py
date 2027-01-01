@@ -1,13 +1,29 @@
 """Runtime storage paths and playback settings persistence."""
 from __future__ import annotations
 
-import json
 import logging
 import os
 from pathlib import Path
-import uuid
+
+from storage_utils import atomic_write_json, atomic_write_text, read_json_dict
 
 logger = logging.getLogger(__name__)
+
+__all__ = [
+    'DEFAULT_SETTINGS',
+    'SETTINGS_BOUNDS',
+    'SETTINGS_KEYS',
+    'VALID_QR_FLAGS',
+    'VALID_ROTATIONS',
+    'atomic_write_json',
+    'atomic_write_text',
+    'library_data_dir',
+    'load_photo_root',
+    'load_storage_defaults',
+    'parse_settings_form',
+    'read_settings',
+    'write_settings',
+]
 
 DEFAULT_SETTINGS: dict[str, int] = {
     'nextImage': 15,
@@ -38,19 +54,6 @@ VALID_ROTATIONS: frozenset[int] = frozenset((0, 90, 180, 270))
 VALID_QR_FLAGS: frozenset[int] = frozenset((0, 1))
 
 
-def atomic_write_text(path: str | Path, content: str, encoding: str = 'utf-8') -> None:
-    """Write text atomically via a unique sibling temporary file."""
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.parent / f'.{target.name}.{uuid.uuid4().hex}.pending'
-    try:
-        temporary.write_text(content, encoding=encoding)
-        os.replace(temporary, target)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
-
-
 def load_storage_defaults(
     base_dir: Path,
     storage_config_file: Path | None = None,
@@ -62,17 +65,7 @@ def load_storage_defaults(
         if storage_config_file is not None
         else (base / 'frame-data' / 'storage.json')
     )
-    cfg: dict = {}
-    if config_path.is_file():
-        try:
-            raw = json.loads(config_path.read_text(encoding='utf-8-sig'))
-            if isinstance(raw, dict):
-                cfg = raw
-            else:
-                logger.warning('Ignoring non-object storage config at %s', config_path)
-        except (OSError, ValueError) as exc:
-            logger.warning('Failed to read storage config %s, using defaults: %s', config_path, exc)
-            cfg = {}
+    cfg = read_json_dict(config_path, default={}, logger=logger)
     image_dir = os.environ.get('PHOTO_FRAME_IMAGE_DIR') or cfg.get('image_dir') or str(base / 'images')
     recycle_dir = os.environ.get('PHOTO_FRAME_RECYCLE_DIR') or cfg.get('recycle_dir') or str(base / 'recycle')
     return str(image_dir), Path(recycle_dir)
