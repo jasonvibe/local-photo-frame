@@ -27,6 +27,7 @@ from library_index import (
     normalize_rel_path,
     resolve_safe_path,
 )
+import runtime_config
 
 app = Flask(__name__)
 app.register_blueprint(api)
@@ -39,17 +40,7 @@ thumb_lock = threading.Lock()
 
 
 def _load_storage_defaults():
-    cfg = {}
-    if STORAGE_CONFIG_FILE.is_file():
-        try:
-            raw = json.loads(STORAGE_CONFIG_FILE.read_text(encoding='utf-8-sig'))
-            if isinstance(raw, dict):
-                cfg = raw
-        except (OSError, ValueError):
-            cfg = {}
-    image_dir = os.environ.get('PHOTO_FRAME_IMAGE_DIR') or cfg.get('image_dir') or str(BASE / 'images')
-    recycle_dir = os.environ.get('PHOTO_FRAME_RECYCLE_DIR') or cfg.get('recycle_dir') or str(BASE / 'recycle')
-    return str(image_dir), Path(recycle_dir)
+    return runtime_config.load_storage_defaults(BASE, STORAGE_CONFIG_FILE)
 
 
 IMAGE_DIRECTORY, RECYCLE = _load_storage_defaults()
@@ -71,10 +62,7 @@ def configure_storage(image_dir=None, recycle_dir=None):
 
 
 def _library_data_dir():
-    settings_parent = Path(SETTINGS_FILE).resolve().parent
-    if settings_parent != BASE:
-        return settings_parent / 'frame-data'
-    return BASE / 'frame-data'
+    return runtime_config.library_data_dir(BASE, SETTINGS_FILE)
 
 
 display_scheduler = DisplayScheduler(
@@ -96,24 +84,19 @@ def allowed_file(filename):
 
 
 def read_settings():
-    settings = dict(nextImage=15, refreshImages=10, imageWidth=1920, imageHeight=1280, rotateImages=0, qrEnabled=1)
-    if os.path.exists(SETTINGS_FILE):
-        for line in Path(SETTINGS_FILE).read_text(encoding='utf-8-sig').splitlines():
-            key, _, value = line.partition('=')
-            if key in settings:
-                try:
-                    settings[key] = int(value)
-                except ValueError:
-                    pass
-    return settings
+    return runtime_config.read_settings(SETTINGS_FILE)
 
 
 def write_settings(next_image, refresh_images, image_width, image_height, rotate_images, qr_enabled):
-    values = (next_image, refresh_images, image_width, image_height, rotate_images, qr_enabled)
-    keys = ('nextImage', 'refreshImages', 'imageWidth', 'imageHeight', 'rotateImages', 'qrEnabled')
-    temporary = SETTINGS_FILE + '.pending'
-    Path(temporary).write_text(''.join(f'{k}={v}\n' for k, v in zip(keys, values)), encoding='utf-8')
-    os.replace(temporary, SETTINGS_FILE)
+    runtime_config.write_settings(
+        SETTINGS_FILE,
+        next_image,
+        refresh_images,
+        image_width,
+        image_height,
+        rotate_images,
+        qr_enabled,
+    )
 
 
 def image_names():
@@ -361,14 +344,8 @@ def upload_image():
             return jsonify(uploaded=uploaded, errors=errors), (200 if uploaded else 400)
         return redirect(url_for('upload_image', uploaded=len(uploaded), failed=len(errors)))
     try:
-        values = [int(request.form[k]) for k in ('nextImage', 'refreshImages', 'imageWidth', 'imageHeight', 'rotateImages')]
-        limits = ((3, 300), (5, 3600), (320, 8192), (320, 8192))
-        if any(not low <= value <= high for value, (low, high) in zip(values[:4], limits)) or values[4] not in (0, 90, 180, 270):
-            raise ValueError()
-        qr_enabled = int(request.form.get('qrEnabled', settings['qrEnabled']))
-        if qr_enabled not in (0, 1):
-            raise ValueError()
-        write_settings(*values, qr_enabled)
+        values = runtime_config.parse_settings_form(request.form, settings)
+        write_settings(*values)
     except (KeyError, ValueError, TypeError):
         return jsonify(message='设置未保存，请检查数字范围'), 400
     if wants_json():

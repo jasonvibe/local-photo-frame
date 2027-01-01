@@ -30,6 +30,7 @@ from PIL import Image, ImageOps
 
 import library_index
 from library_index import is_ignored_name
+import runtime_config
 
 ARCFACE_DST = (
     (38.2946, 51.6963),
@@ -713,17 +714,7 @@ class AutoClassifierService:
 
 
 def load_photo_root() -> Path:
-    storage_file = DEFAULT_DATA_DIR / 'storage.json'
-    if os.environ.get('PHOTO_FRAME_IMAGE_DIR'):
-        return Path(os.environ['PHOTO_FRAME_IMAGE_DIR'])
-    if storage_file.is_file():
-        try:
-            cfg = json.loads(storage_file.read_text(encoding='utf-8-sig'))
-            if cfg.get('image_dir'):
-                return Path(cfg['image_dir'])
-        except (OSError, ValueError):
-            pass
-    return BASE / 'images'
+    return runtime_config.load_photo_root(BASE, DEFAULT_DATA_DIR)
 
 
 def main() -> None:
