@@ -266,8 +266,17 @@ body.cursor-active {
 .cover-time-row {
   display: flex;
   align-items: baseline;
-  gap: clamp(10px, 1.4vmin, 18px);
+  gap: clamp(8px, 1.1vmin, 14px);
   flex-wrap: wrap;
+}
+
+.cover-date,
+.cover-weekday {
+  font-size: clamp(14px, 1.55vmin, 20px);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.9);
+  white-space: nowrap;
 }
 
 .cover-time {
@@ -277,11 +286,13 @@ body.cursor-active {
   line-height: 0.96;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .memory-badge {
   display: inline-flex;
   align-items: center;
+  align-self: center;
   padding: 4px 11px;
   border-radius: 999px;
   background: rgba(242, 179, 94, 0.24);
@@ -292,32 +303,38 @@ body.cursor-active {
   letter-spacing: 0.04em;
   backdrop-filter: blur(10px);
   text-shadow: none;
+  white-space: nowrap;
 }
 
 .cover-date-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-top: clamp(6px, 0.85vmin, 12px);
-  font-size: clamp(13px, 1.55vmin, 20px);
+  gap: 5px 12px;
+  margin-top: clamp(6px, 0.8vmin, 10px);
+  font-size: clamp(12px, 1.3vmin, 16px);
   font-weight: 400;
-  letter-spacing: 0.03em;
-  color: rgba(255, 255, 255, 0.92);
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.cover-date-row:not(:has(> :not([hidden]))) {
+  display: none;
 }
 
 .cover-lunar {
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.82);
+  white-space: nowrap;
 }
 
 .cover-almanac {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-top: 6px;
-  font-size: clamp(12px, 1.2vmin, 14px);
-  color: rgba(255, 255, 255, 0.82);
+  gap: 4px 10px;
+  margin-top: 0;
+  font-size: clamp(12px, 1.15vmin, 14px);
+  color: rgba(255, 255, 255, 0.84);
 }
 
 .yi-chip {
@@ -719,7 +736,7 @@ body:has(#manage-code:not([hidden])) #surface.no-events:is(.A, .D, .C, .E) .cove
 }
 
 body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
-  padding-right: calc(clamp(72px, 7.6vmin, 106px) + clamp(24px, 3vmin, 42px));
+  padding-right: calc(var(--v-qr-width, clamp(76px, 7.8vmin, 108px)) + clamp(14px, 1.8vmin, 26px) + clamp(10px, 1.2vmin, 16px));
 }
 
 #surface.V .cover-dock {
@@ -730,7 +747,7 @@ body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
   align-items: center;
   gap: clamp(14px, 2vmin, 26px);
   width: 100%;
-  padding: clamp(12px, 1.5vmin, 18px) clamp(18px, 2.4vmin, 28px);
+  padding: clamp(12px, 1.45vmin, 18px) clamp(18px, 2.3vmin, 28px);
   border-radius: clamp(16px, 1.8vmin, 22px);
   background: rgba(12, 16, 22, 0.44);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -745,29 +762,59 @@ body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
   padding: 0 !important;
 }
 
+/* Theme V left clock block: crisp 2-row layout (Row 1 = 日期 + 时间 + 周几 [+ 那年今日], Row 2 = 农历 + 黄历宜忌) */
 #surface.V .cover-clock-block {
   grid-column: 1;
   grid-row: 1;
-  padding-right: clamp(14px, 2vmin, 26px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding-right: clamp(14px, 1.8vmin, 24px);
   border-right: 1px solid rgba(255, 255, 255, 0.14);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
 }
 
+#surface.V .cover-time-row {
+  flex-wrap: nowrap;
+  gap: clamp(7px, 0.95vmin, 13px);
+}
+
+#surface.V #hud-date,
+#surface.V #hud-weekday {
+  font-size: clamp(14px, 1.5vmin, 19px);
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.9);
+  white-space: nowrap;
+}
+
 #surface.V .cover-time {
-  font-size: clamp(36px, 4.6vmin, 64px);
-  line-height: 0.96;
+  font-size: clamp(34px, 4.3vmin, 58px);
+  font-weight: 300;
+  line-height: 0.95;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+#surface.V #hud-badge-memory {
+  padding: 3px 9px;
+  font-size: clamp(12px, 1.15vmin, 14px);
 }
 
 #surface.V .cover-date-row {
-  margin-top: 6px;
+  margin-top: 0;
   gap: 4px 10px;
-  font-size: clamp(13px, 1.35vmin, 17px);
+  font-size: clamp(12px, 1.15vmin, 14px);
+}
+
+#surface.V #hud-lunar {
+  color: rgba(255, 255, 255, 0.78);
 }
 
 #surface.V .cover-almanac {
-  margin-top: 5px;
-  gap: 4px 10px;
+  gap: 4px 8px;
   font-size: clamp(12px, 1.15vmin, 14px);
+  color: rgba(255, 255, 255, 0.84);
 }
 
 #surface.V .cover-bottom-left {
@@ -840,14 +887,40 @@ body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
 }
 
 body:has(#surface.V) #manage-code {
+  --v-qr-pad: clamp(6px, 0.75vmin, 9px);
+  --v-qr-gap: clamp(3px, 0.45vmin, 5px);
+  --v-qr-label-h: 16px;
   right: clamp(14px, 1.8vmin, 26px);
-  bottom: clamp(14px, 2vmin, 26px);
-  border-radius: clamp(14px, 1.6vmin, 18px);
-  background: rgba(12, 16, 22, 0.46);
+  bottom: var(--v-dock-bottom, clamp(14px, 2vmin, 26px));
+  height: var(--v-dock-height, auto);
+  width: max(76px, calc(var(--v-dock-height, 100px) - var(--v-qr-label-h) - var(--v-qr-gap)));
+  padding: var(--v-qr-pad);
+  gap: var(--v-qr-gap);
+  justify-content: center;
+  border-radius: clamp(16px, 1.8vmin, 22px);
+  background: rgba(12, 16, 22, 0.44);
   border: 1px solid rgba(255, 255, 255, 0.18);
   backdrop-filter: blur(22px) saturate(1.25);
   -webkit-backdrop-filter: blur(22px) saturate(1.25);
-  opacity: 0.92;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  opacity: 0.96;
+}
+
+body:has(#surface.V) #manage-code img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  max-height: calc(100% - var(--v-qr-label-h) - var(--v-qr-gap));
+  object-fit: contain;
+  border-radius: clamp(8px, 0.9vmin, 11px);
+  flex: 0 1 auto;
+}
+
+body:has(#surface.V) #manage-code span {
+  flex: 0 0 auto;
+  font-size: clamp(12px, 1.1vmin, 14px);
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 /* ===== Theme W: 策展 · 艺术装裱 (Museum Matte, >=85% photo area, zero clipping) ===== */
@@ -966,8 +1039,14 @@ body:has(#surface.W) #manage-code span {
   text-shadow: none;
 }
 
+#surface.W .cover-date,
+#surface.W .cover-weekday {
+  font-size: clamp(12px, 1.25vmin, 15px);
+  color: #4b554f;
+}
+
 #surface.W .cover-time {
-  font-size: clamp(28px, 3.6vmin, 48px);
+  font-size: clamp(26px, 3.3vmin, 44px);
   font-weight: 400;
   color: #18211d;
 }
@@ -975,7 +1054,7 @@ body:has(#surface.W) #manage-code span {
 #surface.W .cover-date-row {
   margin-top: 2px;
   gap: 4px 8px;
-  font-size: clamp(12px, 1.2vmin, 15px);
+  font-size: clamp(12px, 1.2vmin, 14px);
   color: #4b554f;
   white-space: nowrap;
 }
@@ -1644,13 +1723,13 @@ body:has(#manage-code:not([hidden])) #surface.X .cover-bottom {
     padding-right: calc(clamp(68px, 13vw, 96px) + clamp(20px, 4vw, 32px));
   }
 
-  /* Theme V portrait: compact 2-row bottom frosted-glass dock */
+  /* Theme V portrait: compact 2-row bottom frosted-glass dock with equal-height compact QR card */
   #surface.V #cover-hud {
     padding: 0 clamp(12px, 3vw, 24px) clamp(14px, 2.2vh, 24px);
   }
 
   body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
-    padding-right: calc(clamp(66px, 12.5vw, 92px) + clamp(18px, 3.6vw, 30px));
+    padding-right: calc(var(--v-qr-width, clamp(76px, 12.5vw, 96px)) + clamp(12px, 3vw, 22px) + 10px);
   }
 
   #surface.V .cover-dock {
@@ -1667,10 +1746,21 @@ body:has(#manage-code:not([hidden])) #surface.X .cover-bottom {
     grid-row: 1;
     padding-right: 0;
     border-right: 0;
+    gap: 5px;
+  }
+
+  #surface.V .cover-time-row {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  #surface.V #hud-date,
+  #surface.V #hud-weekday {
+    font-size: clamp(13px, 2vw, 17px);
   }
 
   #surface.V .cover-time {
-    font-size: clamp(34px, 8.5vw, 54px);
+    font-size: clamp(30px, 6vw, 46px);
   }
 
   #surface.V .cover-weather-pill {
@@ -1703,7 +1793,20 @@ body:has(#manage-code:not([hidden])) #surface.X .cover-bottom {
 
   body:has(#surface.V) #manage-code {
     right: clamp(12px, 3vw, 22px);
-    bottom: clamp(14px, 2.2vh, 24px);
+    bottom: var(--v-dock-bottom, clamp(14px, 2.2vh, 24px));
+    height: var(--v-dock-height, auto);
+    width: clamp(76px, 12.5vw, 96px);
+    padding: 8px 6px;
+    gap: 6px;
+    border-radius: 16px;
+    justify-content: center;
+  }
+
+  body:has(#surface.V) #manage-code img {
+    width: 100%;
+    max-width: calc(var(--v-dock-height, 140px) - 34px);
+    height: auto;
+    aspect-ratio: 1 / 1;
   }
 
   /* Non-cover themes on portrait: keep caption+board anchored inside their photo cell (row 1 / --art-stage-inset) */

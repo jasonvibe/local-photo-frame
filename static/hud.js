@@ -21,6 +21,11 @@ window.FrameHUD = (() => {
   let clockTimer = null;
   let stageRef = null;
   let initialized = false;
+  let dockObserver = null;
+  let dockSyncRaf = 0;
+  let lastDockH = -1;
+  let lastDockBottom = -1;
+  let lastQrW = -1;
 
   const el = (id) => document.getElementById(id);
   const esc = (s) =>
@@ -410,6 +415,63 @@ window.FrameHUD = (() => {
     }
   }
 
+  function clearDockQrMetrics() {
+    const rootStyle = document.documentElement.style;
+    if (lastDockH !== -1) {
+      rootStyle.removeProperty('--v-dock-height');
+      lastDockH = -1;
+    }
+    if (lastDockBottom !== -1) {
+      rootStyle.removeProperty('--v-dock-bottom');
+      lastDockBottom = -1;
+    }
+    if (lastQrW !== -1) {
+      rootStyle.removeProperty('--v-qr-width');
+      lastQrW = -1;
+    }
+  }
+
+  function syncThemeVDockQr() {
+    const surface = el('surface');
+    const badge = el('manage-code');
+    const dock = surface ? surface.querySelector('.cover-dock') : null;
+    const isThemeV = Boolean(surface && surface.classList.contains('V') && surface.classList.contains('cover-theme'));
+    if (!isThemeV || !dock || !badge || badge.hidden) {
+      clearDockQrMetrics();
+      return;
+    }
+    const dockRect = dock.getBoundingClientRect();
+    if (dockRect.height <= 0) return;
+
+    const rootStyle = document.documentElement.style;
+    const nextH = Math.round(dockRect.height * 10) / 10;
+    const nextBottom = Math.max(0, Math.round((window.innerHeight - dockRect.bottom) * 10) / 10);
+
+    if (Math.abs(nextH - lastDockH) >= 0.4) {
+      lastDockH = nextH;
+      rootStyle.setProperty('--v-dock-height', nextH + 'px');
+    }
+    if (Math.abs(nextBottom - lastDockBottom) >= 0.4) {
+      lastDockBottom = nextBottom;
+      rootStyle.setProperty('--v-dock-bottom', nextBottom + 'px');
+    }
+
+    const qrRect = badge.getBoundingClientRect();
+    const nextQrW = Math.round(qrRect.width * 10) / 10;
+    if (nextQrW > 0 && Math.abs(nextQrW - lastQrW) >= 0.4) {
+      lastQrW = nextQrW;
+      rootStyle.setProperty('--v-qr-width', nextQrW + 'px');
+    }
+  }
+
+  function scheduleDockQrSync() {
+    if (dockSyncRaf) cancelAnimationFrame(dockSyncRaf);
+    dockSyncRaf = requestAnimationFrame(() => {
+      dockSyncRaf = 0;
+      syncThemeVDockQr();
+    });
+  }
+
   function applyQrMode() {
     const badge = el('manage-code');
     const qbQr = el('qb-qr');
@@ -417,6 +479,7 @@ window.FrameHUD = (() => {
     if (qbQr) qbQr.hidden = !hasQrImage || mode === 'hidden';
     if (!badge) return;
     badge.hidden = !hasQrImage || mode !== 'subtle';
+    scheduleDockQrSync();
   }
 
   function paint(force) {
@@ -497,6 +560,7 @@ window.FrameHUD = (() => {
     if (window.FamilyBoard) {
       window.FamilyBoard.setEnabled(cfg.board !== false);
     }
+    scheduleDockQrSync();
   }
 
   function showQuickBar() {
@@ -648,6 +712,16 @@ window.FrameHUD = (() => {
       }
     });
 
+    // Dynamically keep Theme V QR card strictly equal-height with .cover-dock
+    if (typeof ResizeObserver === 'function' && !dockObserver) {
+      dockObserver = new ResizeObserver(() => scheduleDockQrSync());
+      const dock = surface ? surface.querySelector('.cover-dock') : null;
+      if (dock) dockObserver.observe(dock);
+      if (badge) dockObserver.observe(badge);
+    }
+    window.addEventListener('resize', scheduleDockQrSync, { passive: true });
+    scheduleDockQrSync();
+
     // Local 10s minute-check ticker (pure local clock, zero network!)
     clockTimer = setInterval(() => {
       if (!document.hidden && !window.__blackout) {
@@ -697,5 +771,6 @@ window.FrameHUD = (() => {
     },
     setStatus,
     paint,
+    syncDockQr: syncThemeVDockQr,
   };
 })();
