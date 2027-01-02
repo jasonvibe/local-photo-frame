@@ -69,6 +69,12 @@ body.cursor-active {
   pointer-events: none;
 }
 
+.stage-layer.is-standby:empty {
+  opacity: 0 !important;
+  background: transparent !important;
+  pointer-events: none !important;
+}
+
 .portrait .stage-layer {
   width: auto;
   max-width: 100%;
@@ -420,9 +426,11 @@ body.cursor-active {
   padding: 0 clamp(24px, 3.6vmin, 52px) clamp(20px, 3vmin, 38px);
 }
 
-/* Reserve clear space on bottom-right when subtle QR badge is visible (all themes) */
-body:has(#manage-code:not([hidden])) #surface .cover-bottom {
-  padding-right: calc(clamp(74px, 7.8vmin, 108px) + clamp(28px, 3.8vmin, 56px));
+/* Reserve clear space on bottom-right when subtle QR badge overlaps viewport bottom-right */
+body:has(#manage-code:not([hidden])) #surface.cover-theme .cover-bottom,
+body:has(#manage-code:not([hidden])) #surface.P .cover-bottom,
+body:has(#manage-code:not([hidden])) #surface.no-events:is(.A, .D, .C, .E) .cover-bottom {
+  padding-right: calc(clamp(74px, 7.8vmin, 108px) + clamp(24px, 3.2vmin, 48px));
 }
 
 .cover-bottom-left {
@@ -520,12 +528,16 @@ body:has(#manage-code:not([hidden])) #surface .cover-bottom {
   font-size: clamp(12px, 1.25vmin, 15px);
   line-height: 1.3;
   max-width: 100%;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .rem-chip em {
   font-style: normal;
   font-size: 12px;
   color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .rem-chip b {
@@ -533,7 +545,7 @@ body:has(#manage-code:not([hidden])) #surface .cover-bottom {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 18ch;
+  max-width: 16ch;
 }
 
 .rem-chip i {
@@ -541,6 +553,7 @@ body:has(#manage-code:not([hidden])) #surface .cover-bottom {
   color: #f5d38c;
   font-weight: 500;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .rem-chip.is-today {
@@ -678,7 +691,7 @@ body:has(#manage-code:not([hidden])) #surface .cover-bottom {
   font-variant-numeric: tabular-nums;
 }
 
-/* ===== Theme W: 策展 · 艺术装裱 (Museum Matte) ===== */
+/* ===== Theme W: 策展 · 艺术装裱 (Museum Matte, >=85% photo area, zero clipping) ===== */
 #surface.W {
   display: grid !important;
   grid-template: 1fr auto / 1fr !important;
@@ -690,13 +703,13 @@ body:has(#manage-code:not([hidden])) #surface .cover-bottom {
   position: relative;
   grid-row: 1;
   grid-column: 1;
-  padding: clamp(14px, 2.2vmin, 30px) clamp(18px, 3vmin, 42px) clamp(8px, 1.2vmin, 14px);
+  padding: clamp(8px, 1vmin, 14px) clamp(12px, 1.4vmin, 22px) clamp(4px, 0.6vmin, 8px);
 }
 
 #surface.W #window {
   background: #f5f1e7;
   border-radius: 4px;
-  box-shadow: 0 18px 46px rgba(32, 26, 18, 0.14), 0 2px 8px rgba(32, 26, 18, 0.08), inset 0 0 0 1px rgba(40, 34, 24, 0.08);
+  box-shadow: 0 14px 36px rgba(32, 26, 18, 0.13), 0 2px 6px rgba(32, 26, 18, 0.08), inset 0 0 0 1px rgba(40, 34, 24, 0.08);
 }
 
 #surface.W .stage-layer.is-collage {
@@ -724,13 +737,28 @@ body:has(#manage-code:not([hidden])) #surface .cover-bottom {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: clamp(14px, 2vmin, 26px);
-  padding: clamp(8px, 1.1vmin, 12px) clamp(20px, 3vmin, 42px) clamp(10px, 1.5vmin, 18px);
+  gap: clamp(10px, 1.4vmin, 22px);
+  padding: 6px clamp(14px, 1.8vmin, 26px) 8px;
   border-top: 1px solid rgba(36, 32, 24, 0.1);
 }
 
 body:has(#manage-code:not([hidden])) #surface.W #cover-hud {
-  padding-right: calc(clamp(74px, 7.8vmin, 108px) + clamp(24px, 3.2vmin, 44px));
+  padding-right: calc(clamp(64px, 6.4vmin, 78px) + 22px);
+}
+
+body:has(#surface.W) #manage-code {
+  width: clamp(64px, 6.4vmin, 78px);
+  right: 10px;
+  bottom: 6px;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 9px;
+}
+
+body:has(#surface.W) #manage-code span {
+  font-size: 12px;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 
 #surface.W .cover-scrim-top,
@@ -742,7 +770,7 @@ body:has(#manage-code:not([hidden])) #surface.W #cover-hud {
 #surface.W .cover-top {
   padding: 0;
   align-items: center;
-  gap: clamp(14px, 2vmin, 24px);
+  gap: clamp(10px, 1.4vmin, 20px);
   flex-shrink: 0;
 }
 
@@ -751,16 +779,27 @@ body:has(#manage-code:not([hidden])) #surface.W #cover-hud {
 }
 
 #surface.W .board-host {
-  width: clamp(220px, 24vw, 330px);
+  width: clamp(200px, 21vw, 310px);
+  flex-shrink: 0;
 }
 
 #surface.W .board-card {
-  padding: 9px 13px;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+
+#surface.W .board-head {
+  margin-bottom: 2px;
 }
 
 #surface.W .board-text {
-  font-size: clamp(13px, 1.35vmin, 16px);
-  -webkit-line-clamp: 2;
+  font-size: clamp(12px, 1.3vmin, 15px);
+  line-height: 1.38;
+  -webkit-line-clamp: 1;
+}
+
+#surface.W .board-foot {
+  margin-top: 3px;
 }
 
 #surface.W .cover-clock-block {
@@ -769,15 +808,17 @@ body:has(#manage-code:not([hidden])) #surface.W #cover-hud {
 }
 
 #surface.W .cover-time {
-  font-size: clamp(32px, 4.4vmin, 58px);
+  font-size: clamp(28px, 3.6vmin, 48px);
   font-weight: 400;
   color: #18211d;
 }
 
 #surface.W .cover-date-row {
-  margin-top: 3px;
-  font-size: clamp(12px, 1.35vmin, 16px);
+  margin-top: 2px;
+  gap: 4px 8px;
+  font-size: clamp(12px, 1.2vmin, 15px);
   color: #4b554f;
+  white-space: nowrap;
 }
 
 #surface.W .cover-lunar,
@@ -789,6 +830,8 @@ body:has(#manage-code:not([hidden])) #surface.W #cover-hud {
   background: rgba(196, 83, 68, 0.12);
   border-color: rgba(196, 83, 68, 0.35);
   color: #a63d2f;
+  padding: 2px 8px;
+  font-size: 12px;
 }
 
 #surface.W .cover-weather-pill {
@@ -796,7 +839,22 @@ body:has(#manage-code:not([hidden])) #surface.W #cover-hud {
   border-color: rgba(36, 32, 24, 0.1);
   color: #1c2420;
   backdrop-filter: none;
-  padding: 8px 14px;
+  padding: 5px 10px;
+  gap: 2px;
+  border-radius: 12px;
+}
+
+#surface.W .cw-main {
+  gap: 6px;
+}
+
+#surface.W .cw-main svg {
+  width: clamp(22px, 2.4vmin, 30px);
+  height: clamp(22px, 2.4vmin, 30px);
+}
+
+#surface.W .cw-temp {
+  font-size: clamp(20px, 2.5vmin, 32px);
 }
 
 #surface.W .cw-sky,
@@ -809,20 +867,37 @@ body:has(#manage-code:not([hidden])) #surface.W #cover-hud {
   padding: 0 !important;
   align-items: center;
   flex: 1;
+  min-width: 0;
   justify-content: flex-end;
-  gap: clamp(14px, 2vmin, 26px);
+  gap: clamp(10px, 1.4vmin, 20px);
 }
 
 #surface.W .cover-bottom-left {
   align-items: flex-start;
   text-align: left;
+  gap: 4px;
   max-width: 100%;
   flex: 1;
+  min-width: 0;
 }
 
 #surface.W .cover-reminders {
   flex-wrap: nowrap;
-  overflow: hidden;
+  gap: 6px;
+  max-width: 100%;
+}
+
+/* Cleanly limit chip count on narrower horizontal widths so no chip is ever half-clipped */
+@media (max-width: 1520px) and (min-aspect-ratio: 9 / 10) {
+  #surface.W .cover-reminders .rem-chip:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) and (min-aspect-ratio: 9 / 10) {
+  #surface.W .cover-reminders .rem-chip:nth-child(n + 2) {
+    display: none;
+  }
 }
 
 #surface.W .photo-caption {
@@ -831,12 +906,26 @@ body:has(#manage-code:not([hidden])) #surface.W #cover-hud {
   font-family: "Georgia", "Songti SC", "STSong", serif;
 }
 
-#surface.W .cap-ago,
+#surface.W .cap-main {
+  font-size: clamp(13px, 1.45vmin, 18px);
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 #surface.W .cap-sub {
+  display: none;
+}
+
+#surface.W .cap-ago {
   color: #636b66;
+  font-size: clamp(12px, 1.2vmin, 14px);
 }
 
 #surface.W .rem-chip {
+  padding: 3px 9px;
+  font-size: 12px;
   background: rgba(255, 255, 255, 0.72);
   border-color: rgba(36, 32, 24, 0.12);
   color: #202a25;
@@ -955,18 +1044,128 @@ body:has(#manage-code:not([hidden])) #surface.X .cover-bottom {
   border-color: rgba(246, 239, 226, 0.16);
 }
 
-/* ===== Floating Caption & Board for Classic (A-G / P / H) & Artistic (I-M) Themes ===== */
+/* ===== Photo-Scoped Caption & Board for Classic (A-G / P / H) & Artistic (I-M) Themes (Zero Overlap) ===== */
 #surface:not(.cover-theme) .cover-bottom {
-  padding: 0 clamp(14px, 2vmin, 24px) clamp(14px, 2vmin, 24px);
+  padding: 12px 16px 12px;
+  gap: 12px;
+  align-items: flex-end;
+  background: linear-gradient(to top, rgba(8, 12, 18, 0.56) 0%, rgba(8, 12, 18, 0.14) 72%, transparent 100%);
 }
 
-#surface:is(.B, .C, .E, .F, .G) .cover-bottom {
-  padding-bottom: calc(20vh + 10px);
+#surface:not(.cover-theme) .cover-bottom-left {
+  max-width: 54%;
 }
 
-#surface.no-events:is(.B, .C, .E, .F, .G) .cover-bottom,
-#surface.P .cover-bottom {
-  padding-bottom: clamp(16px, 2.2vmin, 28px);
+#surface:not(.cover-theme) .board-host {
+  width: clamp(190px, 42%, 310px);
+}
+
+#surface:not(.cover-theme) .board-card {
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+
+#surface:not(.cover-theme) .board-text {
+  font-size: clamp(12px, 1.35vmin, 16px);
+  line-height: 1.4;
+  -webkit-line-clamp: 2;
+}
+
+#surface:not(.cover-theme) .cap-main {
+  font-size: clamp(13px, 1.45vmin, 18px);
+}
+
+#surface:not(.cover-theme) .cap-sub {
+  font-size: 12px;
+}
+
+/* Split-grid classic themes B/C/E/F/G: anchor #cover-hud directly inside the exact photo grid cell */
+#surface:is(.B, .F, .G) #cover-hud {
+  position: relative;
+  inset: auto;
+  grid-column: 1;
+  grid-row: 1;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+}
+
+#surface:is(.C, .E) #cover-hud {
+  position: relative;
+  inset: auto;
+  grid-column: 2;
+  grid-row: 1;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+}
+
+#surface:is(.C, .F) #cover-hud {
+  padding: clamp(8px, 1vmin, 14px);
+}
+
+#surface:is(.C, .F) #cover-hud .cover-bottom {
+  border-radius: 0 0 12px 12px;
+}
+
+/* Immersive classic themes A/D: anchor #cover-hud strictly above #upcoming */
+#surface:is(.A, .D) #cover-hud {
+  inset: 0 0 18% 0;
+  height: auto;
+}
+
+#surface:is(.A, .D).no-events #cover-hud {
+  inset: 0;
+}
+
+/* Artistic themes I-M: lock #cover-hud onto the exact --art-stage-inset photo frame (zero overlap with #art-chrome) */
+#surface.artistic #cover-hud {
+  position: absolute;
+  inset: var(--art-stage-inset, 0);
+  width: auto !important;
+  height: auto !important;
+  z-index: 10;
+  overflow: hidden;
+}
+
+#surface.K #cover-hud {
+  border-radius: clamp(60px, 24cqw, 340px) clamp(60px, 24cqw, 340px) 8px 8px;
+}
+
+#surface.J #cover-hud {
+  border-radius: 8px;
+}
+
+#surface.L #cover-hud {
+  border-radius: clamp(14px, 2.4cqw, 32px);
+}
+
+/* Calendar-only H: dedicated grid row between #today and #upcoming (zero overlap) */
+#surface.H {
+  grid-template: 1fr auto 20% / 1fr !important;
+}
+
+#surface.H.no-events {
+  grid-template: 1fr auto 0 / 1fr !important;
+}
+
+#surface.H #today {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+#surface.H #upcoming {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+#surface.H #cover-hud {
+  position: relative;
+  inset: auto;
+  grid-column: 1;
+  grid-row: 2;
+  height: auto;
+  z-index: 10;
 }
 
 #surface.H .photo-caption {
@@ -974,8 +1173,21 @@ body:has(#manage-code:not([hidden])) #surface.X .cover-bottom {
 }
 
 #surface.H .cover-bottom {
+  background: none;
+  padding: 0 clamp(20px, 3vmin, 44px) 12px;
   justify-content: flex-end;
-  padding-bottom: calc(21vh + 10px);
+}
+
+#surface.H .board-host {
+  width: clamp(260px, 42vw, 440px);
+}
+
+#surface.H:not(:has(#board-host:not([hidden]))) #cover-hud {
+  display: none;
+}
+
+#surface.P .cover-bottom {
+  padding: 16px clamp(20px, 3vmin, 36px) clamp(18px, 2.4vmin, 28px);
 }
 
 /* ===== Subtle Corner QR Badge ===== */
@@ -1267,8 +1479,44 @@ body:has(#manage-code:not([hidden])) #surface.X .cover-bottom {
     padding: 0 clamp(16px, 4vw, 28px) clamp(18px, 2.6vh, 30px);
   }
 
-  body:has(#manage-code:not([hidden])) #surface .cover-bottom {
+  body:has(#manage-code:not([hidden])) #surface.cover-theme .cover-bottom,
+  body:has(#manage-code:not([hidden])) #surface.P .cover-bottom,
+  body:has(#manage-code:not([hidden])) #surface.no-events:is(.A, .D) .cover-bottom {
     padding-right: calc(clamp(68px, 13vw, 96px) + clamp(20px, 4vw, 32px));
+  }
+
+  /* Non-cover themes on portrait: keep caption+board anchored inside their photo cell (row 1 / --art-stage-inset) */
+  #surface:is(.B, .C, .E, .F, .G) #cover-hud {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  #surface:not(.cover-theme):not(.P):not(.H) .cover-bottom {
+    flex-direction: row;
+    align-items: flex-end;
+    padding: 10px 14px 12px !important;
+  }
+
+  #surface:not(.cover-theme):not(.P):not(.H) .cover-bottom-left {
+    width: auto;
+    max-width: 48%;
+  }
+
+  #surface:not(.cover-theme):not(.P):not(.H) .cover-bottom-right {
+    width: auto;
+    margin-left: auto;
+  }
+
+  #surface:not(.cover-theme):not(.P):not(.H) .board-host {
+    width: clamp(190px, 44vw, 320px);
+  }
+
+  #surface.K #cover-hud {
+    border-radius: 28px 28px 8px 8px;
+  }
+
+  #surface.L #cover-hud {
+    border-radius: 18px;
   }
 
   .cover-bottom-left,

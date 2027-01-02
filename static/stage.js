@@ -153,7 +153,8 @@
     let playlistKey = '';
 
     let timerId = null;
-    let transitionGen = 0;
+    let loadGen = 0;
+    let animGen = 0;
     let lastEffect = -1;
     let activeAnims = [];
     let kenBurnsAnim = null;
@@ -230,8 +231,19 @@
       } catch {}
     }
 
+    function resetLayerStyle(layer) {
+      if (!layer || !layer.style) return;
+      layer.style.zIndex = '';
+      layer.style.opacity = '';
+      layer.style.transform = '';
+    }
+
     function releaseLayerImages(layer) {
       if (!layer) return;
+      resetLayerStyle(layer);
+      if (layer.classList && typeof layer.classList.remove === 'function') {
+        layer.classList.remove('is-collage');
+      }
       if (typeof layer.querySelectorAll === 'function') {
         const imgs = layer.querySelectorAll('img');
         for (const im of imgs) {
@@ -420,13 +432,20 @@
     }
 
     async function showCurrent(immediate) {
-      const gen = ++transitionGen;
+      const curLoadGen = ++loadGen;
       const group = slides[index];
-      const { active, standby } = getActiveAndStandby();
 
       if (!group || !group.length) {
+        animGen++;
+        activeAnims.forEach((a) => {
+          try {
+            a.cancel();
+          } catch {}
+        });
+        activeAnims = [];
         clearTimer();
         stopKenBurns();
+        const { active, standby } = getActiveAndStandby();
         releaseLayerImages(active);
         releaseLayerImages(standby);
         currentGroup = [];
@@ -442,7 +461,7 @@
 
       const pre = preloadGroup(group);
       const results = pre ? await pre.ready : [];
-      if (gen !== transitionGen) return false;
+      if (curLoadGen !== loadGen) return false;
 
       const failed = results.filter((r) => !r.ok).map((r) => r.item);
       if (failed.length) {
@@ -466,6 +485,10 @@
       onStatusChange({ type: 'ok', message: '' });
       setSkeletonVisible(false);
 
+      // Re-read active/standby AFTER async decode in case an earlier transition just completed
+      const { active, standby } = getActiveAndStandby();
+      const curAnimGen = ++animGen;
+
       activeAnims.forEach((a) => {
         try {
           a.cancel();
@@ -473,6 +496,8 @@
       });
       activeAnims = [];
       stopKenBurns();
+      resetLayerStyle(active);
+      resetLayerStyle(standby);
 
       if (!active || !standby) {
         currentGroup = group;
@@ -487,7 +512,9 @@
       const reduced = prefersReducedMotion() || !motionEnabled;
       const shouldAnimate = !immediate && hasShownSlide && typeof standby.animate === 'function';
 
-      // Prepare layers
+      // Prepare layers with clean inline styles
+      resetLayerStyle(standby);
+      resetLayerStyle(active);
       standby.classList.remove('is-standby');
       standby.classList.add('is-active');
       standby.setAttribute('aria-hidden', 'false');
@@ -547,16 +574,15 @@
         const animOut = active.animate(outgoing, animOpts);
         activeAnims = [animIn, animOut];
         Promise.allSettled([animIn.finished, animOut.finished]).then(() => {
-          if (gen !== transitionGen) return;
-          active.style.zIndex = '';
-          active.style.opacity = '';
-          standby.style.zIndex = '';
+          if (curAnimGen !== animGen) return;
+          resetLayerStyle(standby);
           releaseLayerImages(active);
           startKenBurns(standby, group);
           scheduleNext();
           preloadNext();
         });
       } else {
+        resetLayerStyle(standby);
         releaseLayerImages(active);
         startKenBurns(standby, group);
         scheduleNext();
@@ -798,6 +824,8 @@
     }
 
     function destroy() {
+      loadGen++;
+      animGen++;
       clearTimer();
       clearTimeout(circuitTimerId);
       circuitTimerId = null;

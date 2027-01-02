@@ -333,9 +333,24 @@ body:has(#manage-code:not([hidden])) #surface:not(.cover-theme):not(.artistic):n
   color: #193853;
 }
 
+#surface:is(.B, .F, .G) #stage-host {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+#surface:is(.B, .F, .G) #today {
+  grid-column: 2;
+  grid-row: 1;
+}
+
 .E #stage-host,
 .C #stage-host {
   grid-column: 2;
+  grid-row: 1;
+}
+
+#surface:is(.C, .E) #today {
+  grid-column: 1;
   grid-row: 1;
 }
 
@@ -470,23 +485,24 @@ body:has(#manage-code:not([hidden])) #surface:not(.cover-theme):not(.artistic):n
 
 :is(.A, .D) #today {
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 16px;
   pointer-events: none;
-  padding: clamp(20px, 3vmin, 38px) clamp(24px, 3.4vmin, 48px) clamp(20vh, 21vh, 22vh);
+  padding: clamp(18px, 2.6vmin, 34px) clamp(22px, 3.2vmin, 44px) clamp(18px, 2.6vmin, 32px);
   background: linear-gradient(
     to bottom,
-    rgba(9, 20, 34, 0.45) 0%,
-    transparent 18%,
-    transparent 72%,
-    rgba(7, 18, 28, 0.65) 100%
+    rgba(9, 20, 34, 0.52) 0%,
+    rgba(9, 20, 34, 0.16) 65%,
+    transparent 100%
   );
 }
 
 #surface:is(.A, .D).no-events #today {
-  padding-bottom: clamp(22px, 3.2vmin, 40px);
+  padding-bottom: clamp(18px, 2.6vmin, 32px);
 }
 
 :is(.A, .D) #calendar,
@@ -500,7 +516,7 @@ body:has(#manage-code:not([hidden])) #surface:not(.cover-theme):not(.artistic):n
 
 :is(.A, .D) #calendar {
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 :is(.A, .D) .date,
@@ -508,19 +524,19 @@ body:has(#manage-code:not([hidden])) #surface:not(.cover-theme):not(.artistic):n
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 6px 12px;
   border: 0;
   padding: 0;
   align-items: baseline;
-  font-size: clamp(14px, 1.65vmin, 22px);
+  font-size: clamp(13px, 1.55vmin, 20px);
 }
 
 :is(.A, .D) .date strong {
-  font-size: clamp(36px, 5.4vmin, 72px);
+  font-size: clamp(32px, 4.8vmin, 64px);
 }
 
 :is(.A, .D) time {
-  font-size: clamp(42px, 6vmin, 84px) !important;
+  font-size: clamp(38px, 5.4vmin, 76px) !important;
   font-weight: 300;
 }
 
@@ -529,11 +545,10 @@ body:has(#manage-code:not([hidden])) #surface:not(.cover-theme):not(.artistic):n
 }
 
 :is(.A, .D) #weather {
-  position: absolute;
-  right: clamp(24px, 3.4vmin, 48px);
-  top: clamp(20px, 3vmin, 38px);
+  position: static;
   align-items: flex-end;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 :is(.A, .D) .temp {
@@ -634,23 +649,13 @@ body:has(#manage-code:not([hidden])) #surface:not(.cover-theme):not(.artistic):n
     padding: 8px 14px;
   }
 
-  #surface:is(.B, .C, .E, .F, .G) .cover-bottom {
-    padding-bottom: calc(38vh + 8px);
+  body:has(#manage-code:not([hidden])) #surface:not(.cover-theme):not(.artistic):not(.P) #upcoming {
+    padding-right: calc(clamp(68px, 13vw, 96px) + 18px);
   }
 
   #surface.H #today {
     grid-template: 1fr 1fr / 1fr;
     padding: 20px;
     gap: 16px;
-  }
-
-  #surface:is(.A, .D) #weather {
-    top: auto;
-    bottom: 20vh;
-    right: 18px;
-  }
-
-  #surface:is(.A, .D).no-events #weather {
-    bottom: 18px;
   }
 }

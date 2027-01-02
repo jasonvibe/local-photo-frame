@@ -186,3 +186,230 @@ test('collection.js never detaches #stage-host or rebuilds SVG shell across minu
   assert.equal(stageHostTouched, false, 'collection.js must never touch or re-parent #stage-host');
   assert.equal(slots.get('time').textContent, '09:02', 'clock time slot must patch cleanly in place');
 });
+
+test('collage transition interruption and immediate redraw clear inline opacity/zIndex and is-collage on standby', async () => {
+  const pendingAnims = [];
+  function makeLayer(id) {
+    return {
+      id,
+      children: [],
+      style: { zIndex: '', opacity: '', transform: '' },
+      classList: {
+        set: new Set(id === 'stage-a' ? ['stage-layer', 'is-active'] : ['stage-layer', 'is-standby']),
+        add(...c) { c.forEach((x) => this.set.add(x)); },
+        remove(...c) { c.forEach((x) => this.set.delete(x)); },
+        toggle(c, force) {
+          const on = force === undefined ? !this.set.has(c) : Boolean(force);
+          if (on) this.set.add(c);
+          else this.set.delete(c);
+        },
+        contains(c) { return this.set.has(c); },
+      },
+      setAttribute() {},
+      replaceChildren(...nodes) {
+        this.children = [];
+        for (const n of nodes) {
+          if (n && Array.isArray(n._children)) this.children.push(...n._children);
+          else this.children.push(n);
+        }
+      },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+      animate() {
+        let resolveDone;
+        const finished = new Promise((r) => { resolveDone = r; });
+        const anim = {
+          cancelled: false,
+          cancel() { this.cancelled = true; resolveDone(); },
+          finishNow() { resolveDone(); },
+          finished,
+        };
+        pendingAnims.push(anim);
+        return anim;
+      },
+    };
+  }
+
+  class FastImage {
+    set src(_) {
+      this.naturalWidth = 800;
+      this.naturalHeight = 1200;
+      queueMicrotask(() => this.onload?.());
+    }
+    decode() { return Promise.resolve(); }
+  }
+
+  const stageA = makeLayer('stage-a');
+  const stageB = makeLayer('stage-b');
+  const makeEl = (tag) => ({
+    tag,
+    style: {},
+    _children: [],
+    classList: {
+      set: new Set(),
+      add(...c) { c.forEach((x) => this.set.add(x)); },
+      contains(c) { return this.set.has(c); },
+    },
+    setAttribute() {},
+    removeAttribute() {},
+    append(...nodes) { this._children.push(...nodes); },
+  });
+  const doc = {
+    hidden: false,
+    getElementById: (id) => ({ 'stage-a': stageA, 'stage-b': stageB, window: { clientWidth: 1280, clientHeight: 800 } }[id] || null),
+    createDocumentFragment: () => makeEl('#fragment'),
+    createElement: (t) => makeEl(t),
+  };
+
+  const ctrl = PhotoStage.createController({
+    document: doc,
+    window: { innerWidth: 1280, innerHeight: 800, __blackout: false },
+    Image: FastImage,
+  });
+
+  // Two portraits form a collage (is-collage), plus two landscapes
+  ctrl.applyPlaylist([
+    { name: 'p1.jpg', r: 0.67, v: 1 },
+    { name: 'p2.jpg', r: 0.67, v: 2 },
+    { name: 'l1.jpg', r: 1.5, v: 3 },
+    { name: 'l2.jpg', r: 1.5, v: 4 },
+  ]);
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+
+  // Trigger animated transition, interrupt mid-flight with rapid next(), then immediate non-animated redraw
+  ctrl.next();
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  ctrl.next();
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  await ctrl.showCurrent(true);
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+
+  const active = stageA.classList.contains('is-active') ? stageA : stageB;
+  const standby = active === stageA ? stageB : stageA;
+
+  assert.equal(standby.classList.contains('is-standby'), true);
+  assert.equal(standby.classList.contains('is-collage'), false, 'standby layer must not keep is-collage black background');
+  assert.equal(standby.children.length, 0, 'standby layer must be empty after release');
+  assert.equal(standby.style.opacity, '', 'standby layer must not retain inline opacity');
+  assert.equal(standby.style.zIndex, '', 'standby layer must not retain inline zIndex');
+  assert.equal(active.style.opacity, '', 'active layer must have clean inline opacity');
+  assert.equal(active.style.zIndex, '', 'active layer must have clean inline zIndex');
+  assert.ok(active.children.length >= 1, 'active layer must render the current slide');
+  ctrl.destroy();
+});
+
+test('slow cold decode of next slide does not block previous transition from cleaning up standby layer', async () => {
+  const pendingAnims = [];
+  const slowDecodes = [];
+  let holdDecodes = false;
+
+  function makeLayer(id) {
+    return {
+      id,
+      children: [],
+      style: { zIndex: '', opacity: '', transform: '' },
+      classList: {
+        set: new Set(id === 'stage-a' ? ['stage-layer', 'is-active'] : ['stage-layer', 'is-standby']),
+        add(...c) { c.forEach((x) => this.set.add(x)); },
+        remove(...c) { c.forEach((x) => this.set.delete(x)); },
+        toggle(c, force) {
+          const on = force === undefined ? !this.set.has(c) : Boolean(force);
+          if (on) this.set.add(c);
+          else this.set.delete(c);
+        },
+        contains(c) { return this.set.has(c); },
+      },
+      setAttribute() {},
+      replaceChildren(...nodes) {
+        this.children = [];
+        for (const n of nodes) {
+          if (n && Array.isArray(n._children)) this.children.push(...n._children);
+          else this.children.push(n);
+        }
+      },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+      animate() {
+        let resolveDone;
+        const finished = new Promise((r) => { resolveDone = r; });
+        const anim = { cancel() { resolveDone(); }, finishNow() { resolveDone(); }, finished };
+        pendingAnims.push(anim);
+        return anim;
+      },
+    };
+  }
+
+  class MixedSpeedImage {
+    set src(_) {
+      if (holdDecodes) {
+        slowDecodes.push(() => {
+          this.naturalWidth = 1200;
+          this.naturalHeight = 800;
+          this.onload?.();
+        });
+      } else {
+        this.naturalWidth = 1200;
+        this.naturalHeight = 800;
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    decode() { return Promise.resolve(); }
+  }
+
+  const stageA = makeLayer('stage-a');
+  const stageB = makeLayer('stage-b');
+  const makeEl = (tag) => ({
+    tag,
+    style: {},
+    _children: [],
+    classList: { set: new Set(), add(...c) { c.forEach((x) => this.set.add(x)); }, contains() { return false; } },
+    setAttribute() {},
+    removeAttribute() {},
+    append(...nodes) { this._children.push(...nodes); },
+  });
+  const doc = {
+    hidden: false,
+    getElementById: (id) => ({ 'stage-a': stageA, 'stage-b': stageB, window: { clientWidth: 1280, clientHeight: 800 } }[id] || null),
+    createDocumentFragment: () => makeEl('#fragment'),
+    createElement: (t) => makeEl(t),
+  };
+
+  const ctrl = PhotoStage.createController({
+    document: doc,
+    window: { innerWidth: 1280, innerHeight: 800, __blackout: false },
+    Image: MixedSpeedImage,
+  });
+
+  try {
+    ctrl.applyPlaylist([
+      { name: 'fast1.jpg', r: 1.5, v: 1 },
+      { name: 'fast2.jpg', r: 1.5, v: 2 },
+      { name: 'fast3.jpg', r: 1.5, v: 3 },
+      { name: 'fast4.jpg', r: 1.5, v: 4 },
+    ]);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+
+    // Start animated transition #1 -> pendingAnims holds active transition
+    ctrl.next();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    assert.ok(pendingAnims.length >= 2, 'transition #1 animations should be running');
+
+    // Now hold decodes for the next uncached slide and request next() -> bumps loadGen, MUST NOT invalidate animGen!
+    holdDecodes = true;
+    ctrl.next();
+    // Finish transition #1 animations BEFORE next slide finishes decoding
+    pendingAnims.splice(0).forEach((a) => a.finishNow());
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+
+    const standby = stageA.classList.contains('is-standby') ? stageA : stageB;
+    assert.equal(standby.children.length, 0, 'completed transition must still clean up standby even while next cold slide is decoding');
+    assert.equal(standby.style.opacity, '');
+    assert.equal(standby.style.zIndex, '');
+    // Resolve slow decode cleanly without holding subsequent preloadNext()
+    holdDecodes = false;
+    slowDecodes.splice(0).forEach((fn) => fn());
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  } finally {
+    ctrl.destroy();
+  }
+});

@@ -32,6 +32,7 @@
 
 #surface.artistic #stage-host {
   position: absolute;
+  inset: var(--art-stage-inset, 0);
   width: auto !important;
   height: auto !important;
   z-index: 5;
@@ -146,10 +147,7 @@ body:has(#manage-code:not([hidden])) #art-chrome .events {
 /* ===== Theme I (t0): 岭南花砖 ===== */
 #surface.I {
   background: #fcf4dc;
-}
-
-#surface.I #stage-host {
-  inset: 0 0 38% 0;
+  --art-stage-inset: 0 0 38% 0;
 }
 
 #art-chrome.t0 {
@@ -250,10 +248,10 @@ body:has(#manage-code:not([hidden])) #art-chrome .events {
 /* ===== Theme J (t1): 光影胶卷 ===== */
 #surface.J {
   background: #181716;
+  --art-stage-inset: 9.5% 4.8% 26% 4.8%;
 }
 
 #surface.J #stage-host {
-  inset: 9.5% 4.8% 26% 4.8%;
   border-radius: 8px;
 }
 
@@ -373,10 +371,10 @@ body:has(#manage-code:not([hidden])) #art-chrome .events {
 /* ===== Theme K (t2): 远山晴岚 ===== */
 #surface.K {
   background: #f3f1e7;
+  --art-stage-inset: 3.5% 2.5% 19% 36%;
 }
 
 #surface.K #stage-host {
-  inset: 3.5% 2.5% 19% 36%;
   border-radius: clamp(60px, 24cqw, 340px) clamp(60px, 24cqw, 340px) 8px 8px;
 }
 
@@ -509,10 +507,10 @@ body:has(#manage-code:not([hidden])) #art-chrome .events {
 /* ===== Theme L (t3): 橘子汽水 ===== */
 #surface.L {
   background: #c4b8ff;
+  --art-stage-inset: 11% 32% 4% 2.8%;
 }
 
 #surface.L #stage-host {
-  inset: 11% 32% 4% 2.8%;
   border: 3px solid #282142;
   border-radius: clamp(14px, 2.4cqw, 32px);
   box-shadow: 6px 6px 0 #2a2347;
@@ -612,10 +610,7 @@ body:has(#manage-code:not([hidden])) #art-chrome .events {
 /* ===== Theme M (t4): 瑞士红钟 ===== */
 #surface.M {
   background: #f7f7f4;
-}
-
-#surface.M #stage-host {
-  inset: 0 0 19% 32%;
+  --art-stage-inset: 0 0 19% 32%;
 }
 
 #art-chrome.t4 {
@@ -735,51 +730,35 @@ body:has(#manage-code:not([hidden])) #art-chrome .events {
   color: #626467;
 }
 
-/* Keep floating caption & board neat inside artistic photo area */
-#surface.artistic .cover-bottom {
-  padding: 0 18px 18px;
-}
-
-#surface.I .cover-bottom {
-  padding-bottom: calc(38% + 12px);
-}
-
-#surface.J .cover-bottom {
-  padding: 0 6% calc(26% + 12px);
-}
-
-#surface.K .cover-bottom {
-  padding: 0 4% calc(19% + 12px) 38%;
-}
-
-#surface.L .cover-bottom {
-  padding: 0 34% 6% 5%;
-}
-
-#surface.M .cover-bottom {
-  padding: 0 3% calc(19% + 12px) 34%;
-}
-
-/* ===== Portrait Responsive Adaptation for Artistic Themes I–M (0% black bars) ===== */
+/* ===== Portrait Responsive Adaptation for Artistic Themes I–M (0% black bars, single --art-stage-inset source of truth) ===== */
 @media (max-aspect-ratio: 9 / 10) {
+  #surface:is(.I, .M) {
+    --art-stage-inset: 0 0 34% 0;
+  }
+
+  #surface.J {
+    --art-stage-inset: 7% 4.5% 34% 4.5%;
+  }
+
+  #surface.K {
+    --art-stage-inset: 2% 3% 36% 3%;
+  }
+
+  #surface.L {
+    --art-stage-inset: 8% 3.5% 35% 3.5%;
+  }
+
   #surface:is(.I, .J, .K, .L, .M) #stage-host {
-    inset: 0 0 34% 0;
     border-radius: 0;
     border: 0;
     box-shadow: none;
   }
 
-  #surface.J #stage-host {
-    inset: 7% 4.5% 34% 4.5%;
-  }
-
   #surface.K #stage-host {
-    inset: 2% 3% 36% 3%;
     border-radius: 28px 28px 8px 8px;
   }
 
   #surface.L #stage-host {
-    inset: 8% 3.5% 35% 3.5%;
     border: 3px solid #282142;
     border-radius: 18px;
   }
@@ -893,7 +872,11 @@ body:has(#manage-code:not([hidden])) #art-chrome .events {
     height: 11%;
   }
 
-  #surface.artistic .cover-bottom {
-    padding: 0 14px calc(35% + 10px) 14px;
+  body:has(#manage-code:not([hidden])) #art-chrome:is(.t0, .t1, .t2) .events {
+    width: calc(94% - clamp(74px, 13.5vw, 104px));
+  }
+
+  body:has(#manage-code:not([hidden])) #art-chrome.t4 .events {
+    width: calc(58% - clamp(74px, 13.5vw, 104px));
   }
 }
