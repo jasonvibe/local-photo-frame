@@ -1,6 +1,6 @@
-# Local Photo Frame Surface 部署器
+﻿# Local Photo Frame Surface 部署器
 # 用法: powershell -NoProfile -ExecutionPolicy Bypass -File surface-deploy.ps1 -ZipPath <压缩包路径> [-InstallDir <目录>] [-Firewall] [-AutoStart]
-# 行为: 停止旧服务 → 备份并保留 images/recycle/settings → 覆盖代码 → 建 venv 装依赖 → 启动 → 自检
+# 行为: 停止旧服务 → 备份并保留 images/thumbnails/recycle/frame-data/settings → 覆盖代码 → 建 venv 装依赖 → 启动 → 自检
 param(
   [Parameter(Mandatory = $true)][string]$ZipPath,
   [string]$InstallDir,
@@ -42,9 +42,12 @@ Start-Sleep -Seconds 1
 # 3. 解压并同步代码（数据文件先移出再放回，绝不覆盖照片）
 $temp = Join-Path $env:TEMP ("photoframe-src-" + [guid]::NewGuid().ToString('N'))
 Expand-Archive -Path $ZipPath -DestinationPath $temp -Force
-$source = Get-ChildItem $temp |
+$source = Get-ChildItem $temp -Directory |
   Where-Object { Test-Path (Join-Path $_.FullName 'app.py') } |
   Select-Object -First 1 -ExpandProperty FullName
+if (-not $source -and (Test-Path (Join-Path $temp 'app.py'))) {
+  $source = $temp
+}
 if (-not $source) { throw '压缩包内没有找到 app.py，请确认是完整项目包' }
 
 $preserve = @('images', 'thumbnails', 'recycle', 'frame-data', 'settings.txt', 'display-backlight-state.json')
@@ -60,6 +63,7 @@ foreach ($item in $preserve) {
   $b = Join-Path $backup $item
   if (Test-Path $b) { Move-Item $b (Join-Path $InstallDir $item) -Force }
 }
+Remove-Item $backup -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host '代码已更新（照片、回收站与设置保持原样）'
 
@@ -109,18 +113,24 @@ Start-Process -FilePath $venvPython -ArgumentList 'server.py', '--host', '0.0.0.
 # 7. 自检
 Write-Host '等待服务启动…'
 $started = $false
+$lastCheckError = $null
 foreach ($i in 1..20) {
   Start-Sleep -Milliseconds 800
   try {
-    $playlist = Invoke-RestMethod "http://127.0.0.1:$Port/api/playlist" -TimeoutSec 3
-    $home = Invoke-WebRequest "http://127.0.0.1:$Port/" -TimeoutSec 3 -UseBasicParsing
-    $upload = Invoke-WebRequest "http://127.0.0.1:$Port/upload" -TimeoutSec 3 -UseBasicParsing
-    $videoReady = ($home.Content -match 'canplay') -and ($home.Content -match 'wakeVideos')
-    $started = $videoReady -and ($upload.StatusCode -eq 200)
+    $playlistResp = Invoke-WebRequest "http://127.0.0.1:$Port/api/playlist" -TimeoutSec 3 -UseBasicParsing
+    $homePage = Invoke-WebRequest "http://127.0.0.1:$Port/" -TimeoutSec 3 -UseBasicParsing
+    $uploadPage = Invoke-WebRequest "http://127.0.0.1:$Port/upload" -TimeoutSec 3 -UseBasicParsing
+    $displayResp = Invoke-WebRequest "http://127.0.0.1:$Port/api/display" -TimeoutSec 3 -UseBasicParsing
+    $frameResp = Invoke-WebRequest "http://127.0.0.1:$Port/api/frame" -TimeoutSec 3 -UseBasicParsing
+    $homeReady = ($homePage.StatusCode -eq 200) -and ($homePage.Content -match 'id="frame"') -and ($homePage.Content -match 'id="blackout-screen"')
+    $uploadReady = ($uploadPage.StatusCode -eq 200) -and ($uploadPage.Content -match 'id="upload-form"')
+    $apiReady = ($playlistResp.StatusCode -eq 200) -and ($displayResp.StatusCode -eq 200) -and ($frameResp.StatusCode -eq 200)
+    $started = $homeReady -and $uploadReady -and $apiReady
     if ($started) {
+      $playlistItems = ConvertFrom-Json -InputObject $playlistResp.Content
+      $photoCount = if ($null -eq $playlistItems) { 0 } else { @($playlistItems).Count }
       Write-Host '== 部署完成，自检通过 =='
-      Write-Host ("版本特征: 视频播放 " + $(if ($videoReady) { '已启用' } else { '未启用' }))
-      Write-Host ("播放列表: " + @($playlist).Count + " 个媒体文件")
+      Write-Host ("播放列表: $photoCount 张照片")
       Write-Host ("app.py SHA256: " + (Get-FileHash (Join-Path $InstallDir 'app.py') -Algorithm SHA256).Hash)
       $ips = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
@@ -130,10 +140,14 @@ foreach ($i in 1..20) {
       Write-Host "播放页: http://localhost:$Port/"
       break
     }
-  } catch { }
+    $lastCheckError = "页面或接口未就绪 (home=$homeReady, upload=$uploadReady, api=$apiReady)"
+  } catch {
+    $lastCheckError = $_.Exception.Message
+  }
 }
 if (-not $started) {
   Write-Host '== 自检未通过 =='
+  if ($lastCheckError) { Write-Host "最后一次自检错误: $lastCheckError" }
   if (Test-Path $err) { Get-Content $err -Tail 10 }
   throw '服务启动失败，请把上方错误信息反馈给开发者'
 }
