@@ -118,18 +118,21 @@ foreach ($i in 1..20) {
   Start-Sleep -Milliseconds 800
   try {
     $playlistResp = Invoke-WebRequest "http://127.0.0.1:$Port/api/playlist" -TimeoutSec 3 -UseBasicParsing
+    $stateResp = Invoke-WebRequest "http://127.0.0.1:$Port/api/display-state" -TimeoutSec 3 -UseBasicParsing
     $homePage = Invoke-WebRequest "http://127.0.0.1:$Port/" -TimeoutSec 3 -UseBasicParsing
     $uploadPage = Invoke-WebRequest "http://127.0.0.1:$Port/upload" -TimeoutSec 3 -UseBasicParsing
     $displayResp = Invoke-WebRequest "http://127.0.0.1:$Port/api/display" -TimeoutSec 3 -UseBasicParsing
     $frameResp = Invoke-WebRequest "http://127.0.0.1:$Port/api/frame" -TimeoutSec 3 -UseBasicParsing
-    $homeReady = ($homePage.StatusCode -eq 200) -and ($homePage.Content -match 'id="frame"') -and ($homePage.Content -match 'id="blackout-screen"')
+    $stateData = ConvertFrom-Json -InputObject $stateResp.Content
+    $homeReady = ($homePage.StatusCode -eq 200) -and ($homePage.Content -match 'id="stage-host"') -and ($homePage.Content -match 'id="blackout-screen"')
     $uploadReady = ($uploadPage.StatusCode -eq 200) -and ($uploadPage.Content -match 'id="upload-form"')
-    $apiReady = ($playlistResp.StatusCode -eq 200) -and ($displayResp.StatusCode -eq 200) -and ($frameResp.StatusCode -eq 200)
+    $apiReady = ($playlistResp.StatusCode -eq 200) -and ($stateResp.StatusCode -eq 200) -and ($null -ne $stateData.library) -and ($displayResp.StatusCode -eq 200) -and ($frameResp.StatusCode -eq 200)
     $started = $homeReady -and $uploadReady -and $apiReady
     if ($started) {
       $playlistItems = ConvertFrom-Json -InputObject $playlistResp.Content
       $photoCount = if ($null -eq $playlistItems) { 0 } else { @($playlistItems).Count }
       Write-Host '== 部署完成，自检通过 =='
+      Write-Host '版本特征: 封面舞台与聚合状态接口 已就绪'
       Write-Host ("播放列表: $photoCount 张照片")
       Write-Host ("app.py SHA256: " + (Get-FileHash (Join-Path $InstallDir 'app.py') -Algorithm SHA256).Hash)
       $ips = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |

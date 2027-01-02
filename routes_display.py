@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 from typing import Callable
 
 from flask import Blueprint, jsonify, render_template, request
@@ -13,9 +14,13 @@ class DisplayRuntime:
 
     get_display_control: Callable[[], object]
     get_display_scheduler: Callable[[], object]
+    get_library: Callable[[], object]
+    get_board_store: Callable[[], object]
+    get_frame_prefs: Callable[[], dict]
     read_settings: Callable[[], dict[str, int]]
     management_url: Callable[[], str | None]
     qr_image: Callable[[str], str]
+    get_asset_version: Callable[[], str] = lambda: '1'
 
 
 def create_display_blueprint(runtime: DisplayRuntime) -> Blueprint:
@@ -87,6 +92,33 @@ def create_display_blueprint(runtime: DisplayRuntime) -> Blueprint:
         response.headers['Cache-Control'] = 'no-store'
         return response
 
+    @bp.get('/api/display-state')
+    def display_state():
+        settings = runtime.read_settings()
+        lib_info = runtime.get_library().display_state_info()
+        frame_cfg = runtime.get_frame_prefs()
+        board_info = runtime.get_board_store().summary()
+        disp_status = runtime.get_display_control().status()
+        qr_url = runtime.management_url() if settings.get('qrEnabled') == 1 else None
+        qr_hash = hashlib.sha256(qr_url.encode('utf-8')).hexdigest()[:12] if qr_url else None
+        payload = {
+            'library': lib_info,
+            'frame': {'version': int(frame_cfg.get('version', 0))},
+            'messages': board_info,
+            'settings': {
+                'nextImage': int(settings.get('nextImage', 15)),
+                'qrEnabled': int(settings.get('qrEnabled', 1)),
+            },
+            'display': {
+                'off': bool(disp_status.get('off', False)),
+                'available': bool(disp_status.get('available', False)),
+            },
+            'qr_hash': qr_hash,
+        }
+        response = jsonify(payload)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
     @bp.get('/api/management-qr')
     def management_qr():
         url = runtime.management_url() if runtime.read_settings()['qrEnabled'] == 1 else None
@@ -96,10 +128,17 @@ def create_display_blueprint(runtime: DisplayRuntime) -> Blueprint:
 
     @bp.route('/settings')
     def get_settings():
-        return jsonify(runtime.read_settings())
+        response = jsonify(runtime.read_settings())
+        response.headers['Cache-Control'] = 'no-store'
+        return response
 
     @bp.route('/')
     def index():
-        return render_template('gallery.html', images=[], settings=runtime.read_settings())
+        return render_template(
+            'gallery.html',
+            images=[],
+            settings=runtime.read_settings(),
+            asset_version=runtime.get_asset_version(),
+        )
 
     return bp

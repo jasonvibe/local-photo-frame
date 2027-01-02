@@ -268,8 +268,10 @@ def test_api_display_schedule_and_upload_page(tmp_path, monkeypatch):
     assert 'id="schedule-end"' in html
     assert 'id="schedule-save"' in html
 
-    # Gallery page includes local kiosk blackout overlay & wake sync
+    # Gallery page includes local kiosk blackout overlay & wake sync via sync.js
     gallery = client.get('/').text
     assert 'id="blackout-screen"' in gallery
-    assert '/api/display' in gallery
-    assert 'window.__blackout' in gallery
+    assert '/static/sync.js' in gallery
+    sync_js = client.get('/static/sync.js').text
+    assert '/api/display' in sync_js
+    assert 'window.__blackout' in sync_js

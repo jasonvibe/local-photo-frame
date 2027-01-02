@@ -33,6 +33,7 @@ class LibraryRuntime:
     valid_path: Callable[[str], Path | None]
     recycle_image: Callable[[str], bool]
     image_names: Callable[[], list[str]]
+    get_asset_version: Callable[[], str] = lambda: '1'
 
 
 def _wants_json() -> bool:
@@ -51,10 +52,16 @@ def register_library_routes(flask_app: Flask, runtime: LibraryRuntime) -> Bluepr
                 runtime.get_thumbnails_dir(),
                 profile,
                 lock_pool=runtime.get_lock_pool(),
+                async_prune=True,
             )
         except media_service.MediaTranscodeError:
             abort(422)
-        return send_from_directory(str(cache_dir), target_name, max_age=profile.max_age, conditional=True)
+        has_version = bool(request.args.get('v'))
+        max_age = 31536000 if has_version else profile.max_age
+        response = send_from_directory(str(cache_dir), target_name, max_age=max_age, conditional=True)
+        if has_version:
+            response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        return response
 
     @bp.route('/image/<path:filename>')
     def get_image(filename):
@@ -66,7 +73,10 @@ def register_library_routes(flask_app: Flask, runtime: LibraryRuntime) -> Bluepr
             return _serve_profile(source, clean, media_service.DISPLAY_PROFILE)
         if is_heic_filename(clean):
             return _serve_profile(source, clean, media_service.HEIC_PROFILE)
-        return send_from_directory(str(source.parent), source.name, conditional=True)
+        response = send_from_directory(str(source.parent), source.name, conditional=True)
+        if request.args.get('v'):
+            response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        return response
 
     @bp.route('/thumbnail/<path:filename>')
     def thumbnail(filename):
@@ -113,6 +123,7 @@ def register_library_routes(flask_app: Flask, runtime: LibraryRuntime) -> Bluepr
                 'upload.html',
                 settings=settings,
                 heif_supported=library_index.HEIF_SUPPORTED,
+                asset_version=runtime.get_asset_version(),
             )
         if 'file' in request.files:
             return _handle_file_upload(settings)
@@ -229,7 +240,8 @@ def register_library_routes(flask_app: Flask, runtime: LibraryRuntime) -> Bluepr
             sample = int(request.args.get('sample', DEFAULT_SAMPLE_SIZE))
         except ValueError:
             sample = DEFAULT_SAMPLE_SIZE
-        result = library.playlist_batch(sample_size=sample)
+        include_meta = request.args.get('meta') == '1'
+        result = library.playlist_batch(sample_size=sample, include_meta=include_meta)
         response = jsonify(result['items'])
         response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Library-Total'] = str(result['total'])
