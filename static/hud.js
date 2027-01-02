@@ -95,20 +95,21 @@ window.FrameHUD = (() => {
     const curY = today.getFullYear();
     const curM = today.getMonth() + 1;
     const curD = today.getDate();
-    const yearsAgo = curY - y;
-    const onThisDay = yearsAgo >= 1 && mo === curM && d === curD;
+    const calendarYears = curY - y;
+    const onThisDay = calendarYears >= 1 && mo === curM && d === curD;
+    const totalMonths = (curY - y) * 12 + (curM - mo) - (curD < d ? 1 : 0);
+    const fullYears = Math.floor(totalMonths / 12);
     let agoText = '';
     if (onThisDay) {
-      agoText = yearsAgo + ' 年前的今天';
-    } else if (yearsAgo >= 1) {
-      agoText = yearsAgo + ' 年前';
-    } else if (y === curY && mo < curM) {
-      const monthsAgo = curM - mo;
-      agoText = monthsAgo >= 1 ? monthsAgo + ' 个月前' : '';
+      agoText = calendarYears + ' 年前的今天';
+    } else if (fullYears >= 1) {
+      agoText = fullYears + ' 年前';
+    } else if (totalMonths >= 1) {
+      agoText = totalMonths + ' 个月前';
     }
     const theme = resolveTheme();
     const dateText = theme === 'X' ? y + '.' + pad(mo) + '.' + pad(d) : y + ' 年 ' + mo + ' 月';
-    return { dateText, agoText, onThisDay, yearsAgo };
+    return { dateText, agoText, onThisDay, yearsAgo: onThisDay ? calendarYears : Math.max(0, fullYears) };
   }
 
   function resolveTheme() {
@@ -317,11 +318,13 @@ window.FrameHUD = (() => {
         if (!cfg[key]) continue;
         const rows = (day?.[key] || []).slice(0, 2);
         for (const [name, days] of rows) {
-          chips.push({ tag, name, days });
+          if (typeof days === 'number' && days <= 30) {
+            chips.push({ tag, name, days });
+          }
         }
       }
       chips.sort((a, b) => a.days - b.days);
-      const top = chips.slice(0, 3);
+      const top = chips.slice(0, 2);
       hudReminders.hidden = top.length === 0;
       if (top.length) {
         const html = top
@@ -771,6 +774,7 @@ window.FrameHUD = (() => {
     },
     setStatus,
     paint,
+    openQrModal,
     syncDockQr: syncThemeVDockQr,
   };
 })();

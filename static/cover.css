@@ -53,8 +53,8 @@ body.cursor-active {
 }
 
 .stage-layer.is-collage {
-  gap: clamp(4px, 0.55vmin, 10px);
-  background: #0d1014;
+  gap: clamp(2px, 0.26vmin, 4px);
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .stage-layer.is-active {
@@ -713,47 +713,40 @@ body:has(#manage-code:not([hidden])) #surface.no-events:is(.A, .D, .C, .E) .cove
   font-variant-numeric: tabular-nums;
 }
 
-/* ===== Theme V: 画刊 · 沉浸封面 (All Info Concentrated in Bottom Frosted-Glass Dock) ===== */
-#surface.V .cover-scrim-top {
-  display: none;
-}
-
+/* ===== Theme V: 画刊 · 沉浸封面 (4-Section Luminous Bottom Frosted-Glass Dock, Zero Dead Void) ===== */
+#surface.V .cover-scrim-top,
 #surface.V .cover-scrim-bottom {
-  height: 28%;
-  min-height: 150px;
-  max-height: 300px;
-  background: linear-gradient(
-    to top,
-    rgba(8, 12, 18, 0.54) 0%,
-    rgba(8, 12, 18, 0.14) 65%,
-    transparent 100%
-  );
+  display: none;
 }
 
 #surface.V #cover-hud {
   justify-content: flex-end;
-  padding: 0 clamp(16px, 2.2vmin, 32px) clamp(14px, 2vmin, 26px);
+  padding: 0 clamp(16px, 2vmin, 28px) clamp(14px, 1.8vmin, 24px);
 }
 
 body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
-  padding-right: calc(var(--v-qr-width, clamp(76px, 7.8vmin, 108px)) + clamp(14px, 1.8vmin, 26px) + clamp(10px, 1.2vmin, 16px));
+  padding-right: calc(var(--v-qr-width, clamp(82px, 7.8vmin, 108px)) + clamp(16px, 2vmin, 28px) + clamp(10px, 1.1vmin, 14px));
 }
 
 #surface.V .cover-dock {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1.15fr) minmax(0, 1fr) auto;
   align-items: center;
-  gap: clamp(14px, 2vmin, 26px);
+  gap: clamp(14px, 1.8vmin, 24px);
   width: 100%;
-  padding: clamp(12px, 1.45vmin, 18px) clamp(18px, 2.3vmin, 28px);
+  padding: clamp(12px, 1.45vmin, 18px) clamp(18px, 2.2vmin, 28px);
   border-radius: clamp(16px, 1.8vmin, 22px);
-  background: rgba(12, 16, 22, 0.44);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(22px) saturate(1.25);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  background: rgba(18, 22, 30, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(28px) saturate(1.55);
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+#surface.V .cover-dock:not(:has(#board-host:not([hidden]))) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 #surface.V .cover-top,
@@ -762,7 +755,7 @@ body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
   padding: 0 !important;
 }
 
-/* Theme V left clock block: crisp 2-row layout (Row 1 = 日期 + 时间 + 周几 [+ 那年今日], Row 2 = 农历 + 黄历宜忌) */
+/* Col 1: Balanced Windows-friendly Date + Time + Weekday (Row 1) & Lunar + Almanac (Row 2) */
 #surface.V .cover-clock-block {
   grid-column: 1;
   grid-row: 1;
@@ -771,28 +764,32 @@ body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
   justify-content: center;
   gap: 6px;
   padding-right: clamp(14px, 1.8vmin, 24px);
-  border-right: 1px solid rgba(255, 255, 255, 0.14);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
 }
 
 #surface.V .cover-time-row {
+  display: flex;
+  align-items: center;
   flex-wrap: nowrap;
-  gap: clamp(7px, 0.95vmin, 13px);
+  gap: clamp(8px, 1vmin, 14px);
 }
 
 #surface.V #hud-date,
 #surface.V #hud-weekday {
-  font-size: clamp(14px, 1.5vmin, 19px);
-  font-weight: 400;
-  color: rgba(255, 255, 255, 0.9);
+  font-size: clamp(14px, 1.55vmin, 20px);
+  font-weight: 500;
+  letter-spacing: 0.015em;
+  color: rgba(255, 255, 255, 0.92);
   white-space: nowrap;
 }
 
 #surface.V .cover-time {
-  font-size: clamp(34px, 4.3vmin, 58px);
-  font-weight: 300;
-  line-height: 0.95;
-  letter-spacing: -0.025em;
+  font-family: "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: clamp(28px, 3.5vmin, 44px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
   color: #ffffff;
 }
 
@@ -804,19 +801,20 @@ body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
 #surface.V .cover-date-row {
   margin-top: 0;
   gap: 4px 10px;
-  font-size: clamp(12px, 1.15vmin, 14px);
+  font-size: clamp(12px, 1.2vmin, 14px);
 }
 
 #surface.V #hud-lunar {
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.8);
 }
 
 #surface.V .cover-almanac {
   gap: 4px 8px;
   font-size: clamp(12px, 1.15vmin, 14px);
-  color: rgba(255, 255, 255, 0.84);
+  color: rgba(255, 255, 255, 0.86);
 }
 
+/* Col 2: Clean Photo Memory Narrative & Timely (<=30d) Reminders */
 #surface.V .cover-bottom-left {
   grid-column: 2;
   grid-row: 1;
@@ -826,33 +824,114 @@ body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
 }
 
 #surface.V .photo-caption {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
 }
 
 #surface.V .cap-main {
   font-size: clamp(14px, 1.65vmin, 20px);
+  font-weight: 500;
+}
+
+#surface.V .cap-sub {
+  display: none;
 }
 
 #surface.V .rem-chip {
   padding: 4px 10px;
   font-size: clamp(12px, 1.15vmin, 14px);
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.2);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
 #surface.V .rem-chip.is-today {
-  background: rgba(196, 83, 68, 0.84);
-  border-color: rgba(255, 198, 188, 0.45);
+  background: rgba(196, 83, 68, 0.88);
+  border-color: rgba(255, 198, 188, 0.5);
 }
 
-#surface.V .cover-weather-pill {
+/* Col 3: Family Message Board Embedded Natively Inside Bottom Dock (Never Blocks Photo Above) */
+#surface.V .cover-bottom-right {
   grid-column: 3;
   grid-row: 1;
-  padding: 0 0 0 clamp(14px, 2vmin, 26px);
+  position: static;
+  margin: 0;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  align-items: stretch;
+  padding-left: clamp(14px, 1.8vmin, 24px);
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+#surface.V .cover-dock:not(:has(#board-host:not([hidden]))) .cover-bottom-right {
+  display: none;
+}
+
+#surface.V .board-host {
+  width: 100%;
+  max-width: 100%;
+}
+
+#surface.V .board-card {
+  padding: 2px 0 2px 12px;
+  border-radius: 0;
+  background: transparent;
   border: 0;
-  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 3px solid #f2b35e;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+#surface.V .board-card.tone-amber {
+  border-left-color: #f2b35e;
+}
+
+#surface.V .board-card.tone-sage {
+  border-left-color: #74be9b;
+}
+
+#surface.V .board-card.tone-sky {
+  border-left-color: #77b9ec;
+}
+
+#surface.V .board-card.tone-rose {
+  border-left-color: #eb8fa1;
+}
+
+#surface.V .board-card.is-empty {
+  border-left-color: rgba(255, 255, 255, 0.34);
+  opacity: 0.86;
+}
+
+#surface.V .board-head {
+  margin-bottom: 4px;
+  font-size: clamp(12px, 1.15vmin, 13px);
+}
+
+#surface.V .board-text {
+  font-size: clamp(13px, 1.45vmin, 17px);
+  line-height: 1.42;
+  -webkit-line-clamp: 2;
+}
+
+#surface.V .board-empty-prompt {
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 400;
+}
+
+#surface.V .board-foot {
+  margin-top: 5px;
+}
+
+/* Col 4: Integrated Weather Section */
+#surface.V .cover-weather-pill {
+  grid-column: 4;
+  grid-row: 1;
+  padding: 0 0 0 clamp(14px, 1.8vmin, 24px);
+  border: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 0;
   background: transparent;
   backdrop-filter: none;
@@ -860,8 +939,14 @@ body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
   max-width: none;
 }
 
+#surface.V .cover-dock:not(:has(#board-host:not([hidden]))) .cover-weather-pill {
+  grid-column: 3;
+}
+
 #surface.V .cw-temp {
-  font-size: clamp(26px, 3.2vmin, 40px);
+  font-family: "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: clamp(24px, 3vmin, 38px);
+  font-weight: 500;
 }
 
 #surface.V .cw-sub {
@@ -870,39 +955,23 @@ body:has(#manage-code:not([hidden])) #surface.V #cover-hud {
   gap: 3px;
 }
 
-#surface.V .cover-bottom-right {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + clamp(10px, 1.3vmin, 16px));
-  margin: 0;
-  max-width: 100%;
-}
-
-#surface.V .board-card {
-  background: rgba(12, 16, 22, 0.48);
-  border-color: rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(22px) saturate(1.25);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-
 body:has(#surface.V) #manage-code {
   --v-qr-pad: clamp(6px, 0.75vmin, 9px);
-  --v-qr-gap: clamp(3px, 0.45vmin, 5px);
+  --v-qr-gap: clamp(3px, 0.4vmin, 5px);
   --v-qr-label-h: 16px;
-  right: clamp(14px, 1.8vmin, 26px);
-  bottom: var(--v-dock-bottom, clamp(14px, 2vmin, 26px));
+  right: clamp(16px, 2vmin, 28px);
+  bottom: var(--v-dock-bottom, clamp(14px, 1.8vmin, 24px));
   height: var(--v-dock-height, auto);
-  width: max(76px, calc(var(--v-dock-height, 100px) - var(--v-qr-label-h) - var(--v-qr-gap)));
+  width: max(76px, calc(var(--v-dock-height, 98px) - var(--v-qr-label-h) - var(--v-qr-gap)));
   padding: var(--v-qr-pad);
   gap: var(--v-qr-gap);
   justify-content: center;
   border-radius: clamp(16px, 1.8vmin, 22px);
-  background: rgba(12, 16, 22, 0.44);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(22px) saturate(1.25);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  background: rgba(18, 22, 30, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(28px) saturate(1.55);
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   opacity: 0.96;
 }
 
@@ -1734,11 +1803,15 @@ body:has(#manage-code:not([hidden])) #surface.X .cover-bottom {
 
   #surface.V .cover-dock {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto auto;
+    grid-template-rows: auto auto auto;
     align-items: start;
     gap: 10px 12px;
     padding: 12px 14px;
     border-radius: 16px;
+  }
+
+  #surface.V .cover-dock:not(:has(#board-host:not([hidden]))) {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   #surface.V .cover-clock-block {
@@ -1760,10 +1833,11 @@ body:has(#manage-code:not([hidden])) #surface.X .cover-bottom {
   }
 
   #surface.V .cover-time {
-    font-size: clamp(30px, 6vw, 46px);
+    font-size: clamp(26px, 5.4vw, 40px);
   }
 
-  #surface.V .cover-weather-pill {
+  #surface.V .cover-weather-pill,
+  #surface.V .cover-dock:not(:has(#board-host:not([hidden]))) .cover-weather-pill {
     grid-column: 2;
     grid-row: 1;
     padding-left: 0;
@@ -1782,9 +1856,13 @@ body:has(#manage-code:not([hidden])) #surface.X .cover-bottom {
   }
 
   #surface.V .cover-bottom-right {
-    left: 0;
-    right: 0;
-    bottom: calc(100% + 10px);
+    grid-column: 1 / -1;
+    grid-row: 3;
+    position: static;
+    padding-left: 0;
+    padding-top: 9px;
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
   }
 
   #surface.V .board-host {

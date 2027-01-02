@@ -68,13 +68,30 @@ window.FamilyBoard = (() => {
     const qbBtn = document.getElementById('qb-board');
     if (!host) return;
 
-    const visible = enabled && items.length > 0;
+    const surface = document.getElementById('surface');
+    const isThemeV = Boolean(surface && surface.classList.contains('V') && surface.classList.contains('cover-theme'));
+    const hasItems = items.length > 0;
+    const showEmptyDockSlot = enabled && !hasItems && isThemeV;
+    const visible = enabled && (hasItems || showEmptyDockSlot);
     host.hidden = !visible;
-    if (qbBtn) qbBtn.hidden = !visible;
+    host.classList.toggle('is-empty-slot', showEmptyDockSlot);
+    if (qbBtn) qbBtn.hidden = !(enabled && hasItems);
 
     if (!visible) {
       host.replaceChildren();
       stopRotation();
+      if (window.FrameHUD && window.FrameHUD.syncDockQr) window.FrameHUD.syncDockQr();
+      return;
+    }
+
+    if (showEmptyDockSlot) {
+      stopRotation();
+      host.innerHTML =
+        '<div class="board-card is-empty" role="button" tabindex="0" aria-label="扫码发布家庭留言">' +
+        '<div class="board-head"><span class="board-author">家庭留言板</span><span class="board-meta">暂无留言</span></div>' +
+        '<p class="board-text board-empty-prompt">手机扫码，给家里留一句温暖的话…</p>' +
+        '</div>';
+      if (window.FrameHUD && window.FrameHUD.syncDockQr) window.FrameHUD.syncDockQr();
       return;
     }
 
@@ -117,6 +134,7 @@ window.FamilyBoard = (() => {
       '</div>';
 
     host.innerHTML = html;
+    if (window.FrameHUD && window.FrameHUD.syncDockQr) window.FrameHUD.syncDockQr();
   }
 
   function renderDrawer() {
@@ -188,7 +206,11 @@ window.FamilyBoard = (() => {
     if (host) {
       host.addEventListener('click', (e) => {
         e.stopPropagation();
-        openDrawer();
+        if (items.length > 0) {
+          openDrawer();
+        } else if (window.FrameHUD && window.FrameHUD.openQrModal) {
+          window.FrameHUD.openQrModal();
+        }
       });
     }
     if (qbBtn) {
